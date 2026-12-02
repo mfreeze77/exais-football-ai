@@ -61,10 +61,10 @@ def _queue(catalog, jobs, playlist_id, expected, uploads, mix):
             def freeze(db):
                 playlist = catalog._require(db, "playlists", playlist_id)
                 segments = [
-                    dict(row)
+                    {**row, "mute_source_audio": bool(row["mute_source_audio"])}
                     for row in db.execute(
                         "SELECT c.id AS clip_id,c.title,c.version,a.sha256 AS source_sha256,"
-                        "c.start_seconds,c.end_seconds FROM playlist_items p "
+                        "c.start_seconds,c.end_seconds,c.mute_source_audio FROM playlist_items p "
                         "JOIN clips c ON c.id=p.clip_id JOIN assets a ON a.id=c.asset_id "
                         "WHERE p.playlist_id=? ORDER BY p.ordinal",
                         (playlist_id,),
@@ -115,7 +115,7 @@ def _queue(catalog, jobs, playlist_id, expected, uploads, mix):
                     )
                     tracks[role] = {**meta, "artifact_id": record["id"]}
                 return {
-                    "schema_version": 1,
+                    "schema_version": 2,
                     "playlist_id": playlist_id,
                     "playlist_title": playlist["title"],
                     "segments": segments,

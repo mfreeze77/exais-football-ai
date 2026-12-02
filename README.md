@@ -14,12 +14,13 @@ This first milestone provides a working browser interface backed by Python, SQLi
 
 ## What you can do
 
-- Import existing MP4, MOV, M4V, MKV, AVI, and WebM files. Exact duplicate uploads return their existing clip.
+- Import MP4, MOV, M4V, MKV, AVI and WebM files individually or from nested folders in a camera ZIP. Each ZIP reports which files were imported, already in the library, ignored or failed.
+- Open a clip’s **Source details & keyboard controls** to see embedded GPS coordinates and camera date or time when available. **Read camera metadata** also works on clips already in the library.
 - Save a title, game, manually selected players, phase, review state, tags, favorites, and an archive state.
 - Review the source, loop a chosen interval, and save non-destructive in/out points.
 - Add source-timed coaching notes, inspect metadata history, and restore an earlier revision.
 - Search and combine filters, then build ordered playlists for future study.
-- Export a frozen version of the selected interval to H.264 MP4, retaining source audio as AAC. Export jobs record source/output hashes and validation results.
+- Export a frozen version of the selected interval to H.264 MP4, retaining source audio as AAC by default. **Mute original audio** sets a persistent preference for one cut. You can apply it to new imports or a selection of existing clips. Export jobs record source/output hashes and validation results.
 - Export an ordered playlist as one highlight MP4. Mix the original sound with an optional music file and coaching narration. The film room can record narration through your browser microphone.
 - Preserve Kinovea `.kva` annotation sidecars and prepare a Windows-only native handoff when the executable is configured.
 - Import source-bound `football-cv` position suggestions and record your acceptance or rejection separately from human labels.

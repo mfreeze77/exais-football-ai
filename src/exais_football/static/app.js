@@ -367,11 +367,17 @@ async function submitCatalogForm(event, path, success) {
 function startImports(files) {
   const maxSize = state.health?.max_upload_bytes;
   const gameId = $("#import-game").value;
+  const mute = $("#import-mute-source").checked;
   const items = [...files].filter(file => file instanceof File);
   if (!items.length) return;
   items.forEach(file => {
     const tooLarge = maxSize && file.size > maxSize;
-    state.uploads.push({ id: crypto.randomUUID(), file, filename: file.name, gameId, progress: 0, status: tooLarge ? "failed" : "queued", error: tooLarge ? `File exceeds the ${Math.round(maxSize / 1024 / 1024)} MB import limit.` : null });
+    const archive = /\.zip$/i.test(file.name) || ["application/zip", "application/x-zip-compressed"].includes(file.type);
+    state.uploads.push({
+      id: crypto.randomUUID(), file, filename: file.name, gameId, mute, archive, progress: 0,
+      status: tooLarge ? "failed" : "queued",
+      error: tooLarge ? `File exceeds the ${Math.round(maxSize / 1024 / 1024)} MB import limit.` : null,
+    });
   });
   $("#upload-panel").hidden = false;
   renderUploads();
@@ -382,7 +388,7 @@ function renderUploads() {
   const list = $("#upload-list");
   list.replaceChildren();
   state.uploads.forEach(item => {
-    const row = el("div", `upload-row ${item.status === "duplicate" ? "complete" : item.status}`);
+    const row = el("div", `upload-row ${item.status === "partial" ? "failed" : item.status === "duplicate" ? "complete" : item.status}`);
     row.dataset.uploadId = item.id;
     const content = el("div");
     content.append(el("p", "upload-name", item.filename));
@@ -391,6 +397,18 @@ function renderUploads() {
     progress.value = item.progress;
     progress.setAttribute("aria-label", `Import progress for ${item.filename}`);
     content.append(progress);
+    if (item.report) {
+      const details = el("details", "zip-import-results");
+      const summary = el("summary", "", "File results");
+      const results = el("ul");
+      const labels = { imported: "Imported", duplicate: "Already in library", ignored: "Ignored", failed: "Failed" };
+      for (const member of item.report.items) {
+        results.append(el("li", "upload-name", `${member.path} — ${labels[member.status]}${member.error ? ` · ${member.error.message}` : ""}`));
+      }
+      details.open = item.status === "partial";
+      details.append(summary, results);
+      content.append(details);
+    }
     const status = el("span", "upload-state");
     status.textContent = uploadStatus(item);
     row.append(icon(item.status === "complete" || item.status === "duplicate" ? "check" : "film"), content, status);
@@ -405,6 +423,14 @@ function renderUploads() {
 
 function uploadStatus(item) {
   if (item.status === "queued") return "Waiting";
+  if (item.report) {
+    const r = item.report;
+    return `${r.imported} imported · ${r.duplicates} already in library · ${r.ignored} ignored · ${r.failed} failed`;
+  }
+  if (item.memberProgress) {
+    const { completed, total, path } = item.memberProgress;
+    return total ? `Processing ${completed + 1} of ${total} · ${path}` : "Reading ZIP directory…";
+  }
   if (item.status === "uploading") return item.progress >= 100 ? "Validating & indexing…" : `Uploading ${item.progress}%`;
   if (item.status === "duplicate") return "Already in library";
   if (item.status === "complete") return "Imported";
@@ -414,9 +440,26 @@ function uploadStatus(item) {
 function updateUploadSummary() {
   const done = state.uploads.filter(item => ["complete", "duplicate"].includes(item.status)).length;
   const failed = state.uploads.filter(item => item.status === "failed").length;
+  const partial = state.uploads.filter(item => item.status === "partial").length;
   const pending = state.uploads.filter(item => ["queued", "uploading"].includes(item.status)).length;
-  $("#upload-summary").textContent = `${done} of ${state.uploads.length} ready${failed ? ` · ${failed} failed` : ""}${pending ? " · Keep this tab open until imports finish." : ""}`;
+  $("#upload-summary").textContent = `${done} of ${state.uploads.length} ready${failed ? ` · ${failed} failed` : ""}${partial ? ` · ${partial} with file errors` : ""}${pending ? " · Keep this tab open until imports finish." : ""}`;
   $("#dismiss-uploads").disabled = pending > 0;
+}
+
+async function pollZipImport(item) {
+  if (item.status !== "uploading") return;
+  try {
+    const progress = await api(`/imports/zip/${item.id}/progress`);
+    if (progress.active && item.status === "uploading") {
+      item.memberProgress = progress;
+      const row = $(`[data-upload-id="${item.id}"]`);
+      if (row) {
+        $(".upload-state", row).textContent = uploadStatus(item);
+        if (progress.total) $("progress", row).value = 100 * progress.completed / progress.total;
+      }
+    }
+  } catch { /* The upload response still supplies the full result. */ }
+  if (item.status === "uploading") item.pollTimer = setTimeout(() => pollZipImport(item), 700);
 }
 
 async function runUploads() {
@@ -430,17 +473,30 @@ async function runUploads() {
       const form = new FormData();
       form.append("file", item.file);
       if (item.gameId) form.append("game_id", item.gameId);
+      if (item.mute) form.append("mute_source_audio", "true");
+      if (item.archive) form.append("progress_id", item.id);
       try {
-        const response = await upload("/imports", form, progress => {
+        const response = await upload(item.archive ? "/imports/zip" : "/imports", form, progress => {
           item.progress = progress;
           const row = $$(".upload-row").find(node => node.dataset.uploadId === item.id);
           if (row) { $("progress", row).value = progress; $(".upload-state", row).textContent = uploadStatus(item); }
+          if (item.archive && progress === 100 && !item.pollTimer) item.pollTimer = setTimeout(() => pollZipImport(item), 150);
         });
-        item.status = response.duplicate ? "duplicate" : "complete";
+        if (item.archive) {
+          item.report = response;
+          item.status = response.failed ? "partial" : "complete";
+        } else {
+          state.clipMap.set(response.clip.id, response.clip);
+          item.status = response.duplicate ? "duplicate" : "complete";
+        }
         item.progress = 100;
         item.file = null;
-        state.clipMap.set(response.clip.id, response.clip);
       } catch (error) { item.status = "failed"; item.error = error.message; }
+      finally {
+        clearTimeout(item.pollTimer);
+        item.pollTimer = null;
+        item.memberProgress = null;
+      }
       renderUploads();
       await Promise.allSettled([loadClips(), loadStats(), loadTags()]);
     }

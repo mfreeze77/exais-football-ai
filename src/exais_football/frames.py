@@ -57,6 +57,27 @@ def frame_index(catalog, clip_id: str, *, create: bool = False) -> dict:
             "source_sha256": clip["source_sha256"],
             "reason": "Build the optional frame index; ordinary browser seeking is approximate",
         }
+    index = {
+        "schema_version": INDEX_VERSION,
+        "status": "ready",
+        "source_sha256": clip["source_sha256"],
+        "source_asset_id": clip["source_asset_id"],
+        "width": clip["width"],
+        "height": clip["height"],
+        **probe_frame_timing(source),
+        "max_cached_image_bytes": MAX_FRAME_CACHE,
+        "method": "ffprobe_best_effort_presentation_timestamps",
+    }
+    if file_sha256(source) != clip["source_sha256"]:
+        raise CatalogError("source_changed", "The source changed during indexing", 409)
+    with workspace_lock(catalog):
+        manifest.unlink(missing_ok=True)
+        atomic_bytes(manifest, encode(index).encode())
+    return index
+
+
+def probe_frame_timing(source: Path) -> dict:
+    """Read the actual frame clock of a managed original or native review copy."""
     tool = shutil.which("ffprobe")
     if not tool:
         raise CatalogError("tool_missing", "Install FFmpeg and ffprobe to index frames", 503)
@@ -78,7 +99,7 @@ def frame_index(catalog, clip_id: str, *, create: bool = False) -> dict:
             "json",
             str(source),
         ],
-        cwd=root,
+        cwd=source.parent,
         timeout=90,
     )
     data = json.loads(output)
@@ -109,28 +130,14 @@ def frame_index(catalog, clip_id: str, *, create: bool = False) -> dict:
             "This source lacks a bounded strictly increasing presentation timeline",
             422,
         ) from exc
-    index = {
-        "schema_version": INDEX_VERSION,
-        "status": "ready",
-        "source_sha256": clip["source_sha256"],
-        "source_asset_id": clip["source_asset_id"],
-        "width": clip["width"],
-        "height": clip["height"],
+    return {
         "format_start_time": origin,
         "rotation_degrees": rotation,
         "timestamps": timestamps,
         "raw_timestamps": raw_timestamps,
         "time_base": time_base,
         "count": len(timestamps),
-        "max_cached_image_bytes": MAX_FRAME_CACHE,
-        "method": "ffprobe_best_effort_presentation_timestamps",
     }
-    if file_sha256(source) != clip["source_sha256"]:
-        raise CatalogError("source_changed", "The source changed during indexing", 409)
-    with workspace_lock(catalog):
-        manifest.unlink(missing_ok=True)
-        atomic_bytes(manifest, encode(index).encode())
-    return index
 
 
 def frame_image(catalog, clip_id: str, index: int) -> Path:

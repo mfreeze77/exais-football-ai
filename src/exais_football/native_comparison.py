@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .integrations.kinovea import capability
+from .playback_media import review_media
 from .service import CatalogError, encode, file_sha256
 from .study import Study
 from .workspace import atomic_bytes, register_artifact, workspace_lock
@@ -83,14 +84,28 @@ def launch_comparison(catalog, comparison_id: str):
     directory = catalog.settings.path(relative)
     directory.mkdir(parents=True)
     videos = []
+    review_copies = {}
     with workspace_lock(catalog):
         for side in ("left", "right"):
             clip = record[f"{side}_snapshot"]
-            source = catalog.source_path(clip["id"])
-            if file_sha256(source) != clip["source_sha256"]:
+            current = catalog.get_clip(clip["id"])
+            muted = current["mute_source_audio"]
+            source, digest = review_media(catalog, clip["id"], mute_source_audio=muted)
+            if current["source_sha256"] != clip["source_sha256"] or file_sha256(source) != digest:
                 raise CatalogError("source_changed", "A comparison source changed", 409)
-            target = directory / f"{clip['id']}-{side}{source.suffix}"
-            _copy_review_file(source, target, clip["source_sha256"])
+            stem = f"{clip['id']}-{side}"
+            if digest != clip["source_sha256"]:
+                stem = f"{clip['id']}-muted-{handoff_id}-{side}"
+            target = directory / (stem + source.suffix)
+            if not _copy_review_file(source, target, digest) and file_sha256(target) != digest:
+                raise CatalogError("review_copy_changed", "The native review copy has changed", 409)
+            review_copies[side] = {
+                "clip_id": clip["id"],
+                "clip_version": current["version"],
+                "source_sha256": clip["source_sha256"],
+                "review_sha256": digest,
+                "mute_source_audio": muted,
+            }
             videos.append(target)
             with catalog.db.connection() as db:
                 sidecar = db.execute(
@@ -113,13 +128,14 @@ def launch_comparison(catalog, comparison_id: str):
             "-stretch",
         ]
         manifest = {
-            "schema_version": 1,
+            "schema_version": 2,
             "comparison_id": comparison_id,
             "comparison_version": record["version"],
             "comparison": record,
             "executable_sha256": file_sha256(program),
             "executable_version": list(version),
             "copies": [p.relative_to(catalog.settings.data_dir).as_posix() for p in videos],
+            "review_media": review_copies,
             "synchronization": "manual_native_anchors_required",
             "instructions": (
                 "Align both native players at the saved left/right "

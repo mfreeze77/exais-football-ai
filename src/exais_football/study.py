@@ -188,7 +188,7 @@ class Study:
             new_id, timestamp = str(uuid4()), now()
             connection.execute(
                 """INSERT INTO clips(id,asset_id,game_id,title,start_seconds,end_seconds,
-                                created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)""",
+                        created_at,updated_at,mute_source_audio) VALUES(?,?,?,?,?,?,?,?,?)""",
                 (
                     new_id,
                     asset,
@@ -198,6 +198,7 @@ class Study:
                     request.end_seconds,
                     timestamp,
                     timestamp,
+                    current["mute_source_audio"],
                 ),
             )
             if request.inherit_labels:

@@ -12,7 +12,7 @@ from uuid import uuid4
 from .evolution import migrate_v3
 from .tagging import migrate_v2
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 SCHEMA = """
 BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS games (
@@ -101,6 +101,15 @@ COMMIT;
 """
 
 
+def migrate_v4(connection: sqlite3.Connection) -> None:
+    connection.execute("ALTER TABLE assets ADD COLUMN camera_metadata TEXT")
+    connection.execute(
+        "ALTER TABLE clips ADD COLUMN mute_source_audio INTEGER NOT NULL "
+        "DEFAULT 0 CHECK(mute_source_audio IN (0,1))"
+    )
+    connection.execute("PRAGMA user_version=4")
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = path
@@ -129,8 +138,12 @@ class Database:
                 elif current == 2:
                     self._backup_catalog(2)
                     migrate_v3(connection)
+                elif current == 3:
+                    self._backup_catalog(3)
                 elif current != SCHEMA_VERSION:
                     raise RuntimeError("Unsupported catalog schema; migration was stopped")
+                if current < 4:
+                    migrate_v4(connection)
                 connection.commit()
             except BaseException:
                 connection.rollback()

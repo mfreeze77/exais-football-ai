@@ -36,6 +36,7 @@ class BatchChanges(Contract):
     review_status: ReviewStatus | None = None
     phase: Phase | None = None
     favorite: bool | None = None
+    mute_source_audio: bool | None = None
     archived: bool | None = None
 
     @model_validator(mode="after")

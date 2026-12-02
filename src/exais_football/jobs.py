@@ -54,12 +54,14 @@ class ExportJobs:
             f"/api/jobs/{record['id']}/file" if record["status"] == "complete" else None
         )
         record["provenance"] = {
+            "schema_version": snapshot.get("schema_version", 1),
             "source_sha256": snapshot["source_sha256"],
             "source_asset_id": snapshot.get("source_asset_id"),
             "clip_id": record["clip_id"],
             "start_seconds": snapshot["start_seconds"],
             "end_seconds": snapshot["end_seconds"],
             "clip_version": record["clip_version"],
+            "mute_source_audio": snapshot.get("mute_source_audio", False),
         }
         if "export" in snapshot:
             record["result"] = snapshot["export"]
@@ -95,7 +97,7 @@ class ExportJobs:
                     "SELECT a.path FROM assets a JOIN clips c ON c.asset_id=a.id WHERE c.id=?",
                     (clip_id,),
                 ).fetchone()
-                snapshot = {**clip, "source_path": asset[0]}
+                snapshot = {**clip, "schema_version": 2, "source_path": asset[0]}
                 job_id, timestamp = str(uuid4()), now()
                 connection.execute(
                     """INSERT INTO jobs(id,clip_id,kind,status,clip_version,snapshot,created_at,
@@ -120,7 +122,13 @@ class ExportJobs:
                 raise MediaError(
                     "source_changed", "The original no longer matches its recorded hash"
                 )
-            result = export_trim(source, output, snapshot["start_seconds"], snapshot["end_seconds"])
+            result = export_trim(
+                source,
+                output,
+                snapshot["start_seconds"],
+                snapshot["end_seconds"],
+                snapshot.get("mute_source_audio", False),
+            )
             if result["source_sha256"] != snapshot["source_sha256"]:
                 raise MediaError(
                     "source_changed", "The rendered source no longer matches this saved export job"

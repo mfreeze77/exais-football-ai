@@ -13,6 +13,7 @@
  */
 import assert from "node:assert/strict";
 import { qualifyHighlightExport } from "./highlight_ui.mjs";
+import { verifyZipImport } from "./zip_ui.mjs";
 import { qualifyTaxonomy } from "./taxonomy_ui.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -96,7 +97,8 @@ try {
     // The selected 0.5–2.5 s cut contains 660 Hz. Its discarded ends contain 440 Hz.
     const tone = index ? "sine=frequency=550:sample_rate=48000"
       : "aevalsrc=0.12*sin(2*PI*t*(440+220*between(t\\,0.5\\,2.5))):s=48000";
-    run("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", index ? "color=c=0x173c2a:s=320x180:r=30" : "testsrc2=size=320x180:rate=30", "-f", "lavfi", "-i", tone, "-t", "4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "aac", "-shortest", target]);
+    const camera = index ? [] : ["-movflags", "use_metadata_tags", "-metadata", "com.apple.quicktime.location.ISO6709=+38.9556-095.2678/", "-metadata", "com.apple.quicktime.creationdate=2025-09-18T18:04:25-0500"];
+    run("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", index ? "color=c=0x173c2a:s=320x180:r=30" : "testsrc2=size=320x180:rate=30", "-f", "lavfi", "-i", tone, "-t", "4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "aac", "-shortest", ...camera, target]);
   }
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
@@ -155,6 +157,13 @@ try {
   await visible("#review-content");
   await page.waitForFunction(() => document.querySelector("#review-video").readyState >= 2);
   await page.locator("#edit-title").fill(title);
+  await page.locator(".source-details summary").click();
+  assert.match(await page.locator("#camera-detail-list").textContent(), /38\.9556, -95\.2678/);
+  assert.match(await page.locator("#camera-detail-list").textContent(), /2025-09-18T18:04:25-05:00/);
+  await page.locator("#read-camera-metadata").click();
+  await page.getByText("Camera metadata read from the original.", { exact: true }).waitFor();
+  assert.equal(await page.locator("#edit-title").inputValue(), title);
+  await page.locator(".source-details summary").click();
   await page.locator("#edit-phase").selectOption("offense");
   await page.locator("#edit-status").selectOption("review");
   await page.locator("#edit-tags").fill("release, first step");
@@ -303,6 +312,7 @@ try {
   await shot("04-small-screen");
   passed("archive/restore, tablet layout, small-screen playlist access");
   await qualifyTaxonomy({ page, request, first, second, until, shot });
+  await verifyZipImport({page, workspace, clips, run, python});
   assert.deepEqual(failures, [], "Browser runtime or CSP errors");
   console.log(`UI SMOKE PASSED (${browserName})`);
 } catch (error) {

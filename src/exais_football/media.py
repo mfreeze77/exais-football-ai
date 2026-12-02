@@ -19,6 +19,8 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
+from .camera_metadata import FFPROBE_TAGS, extract_camera_metadata
+
 PROBE_TIMEOUT = 30.0
 THUMBNAIL_TIMEOUT = 60.0
 EXPORT_TIMEOUT = 600.0
@@ -155,7 +157,9 @@ def _rate(value: Any) -> float | None:
         return None
 
 
-def _probe_document(path: Path) -> dict:
+def _probe_document(path: Path, *, read_camera: bool = False) -> dict:
+    tags = f"rotate,{FFPROBE_TAGS}" if read_camera else "rotate"
+    format_tags = f":format_tags={FFPROBE_TAGS}" if read_camera else ""
     command = [
         _tool("ffprobe"),
         "-v",
@@ -165,8 +169,8 @@ def _probe_document(path: Path) -> dict:
         *_local_input_options(),
         "-show_entries",
         "stream=index,codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,"
-        "duration,start_time:stream_disposition=attached_pic:stream_tags=rotate:"
-        "stream_side_data=rotation:format=duration,format_name,start_time",
+        f"duration,start_time:stream_disposition=attached_pic:stream_tags={tags}:"
+        f"stream_side_data=rotation:format=duration,format_name,start_time{format_tags}",
         "-print_format",
         "json",
         "-i",
@@ -181,6 +185,10 @@ def _probe_document(path: Path) -> dict:
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         raise MediaError("invalid_media", "ffprobe did not return valid video metadata.") from exc
     except MediaError as exc:
+        if read_camera and exc.code == "media_output_limit":
+            # Optional tags can contain arbitrary-length text. Recover basic
+            # playback metadata without re-requesting the oversized camera tags.
+            return _probe_document(path)
         if exc.code == "media_process_failed":
             raise MediaError("invalid_media", exc.message) from exc
         raise
@@ -243,6 +251,9 @@ def _parse_probe(document: dict) -> dict:
         "video_index": video.get("index", 0),
         "video_codec": video.get("codec_name"),
         "audio_streams": audio,
+        "camera_metadata": extract_camera_metadata(
+            document.get("format", {}).get("tags"), video.get("tags")
+        ),
     }
 
 
@@ -252,7 +263,8 @@ def _public_probe(info: dict) -> dict:
 
 def probe_video(path: Path) -> dict:
     """Probe one supported local video; do not invent unknown duration or FPS."""
-    return _public_probe(_parse_probe(_probe_document(_source(path))))
+    info = _parse_probe(_probe_document(_source(path), read_camera=True))
+    return {**_public_probe(info), "camera_metadata": info["camera_metadata"]}
 
 
 def _sha256(path: Path) -> str:
@@ -377,7 +389,9 @@ def generate_thumbnail(source: Path, destination: Path, at_seconds: float = 0) -
             staged.unlink(missing_ok=True)
 
 
-def _verify_export(path: Path, source_info: dict, requested_duration: float) -> dict:
+def _verify_export(
+    path: Path, source_info: dict, requested_duration: float, mute_source_audio: bool = False
+) -> dict:
     info = _parse_probe(_probe_document(path))
     tolerance = max(0.1, 2.0 / source_info["fps"])
     if abs(info["duration"] - requested_duration) > tolerance:
@@ -390,7 +404,9 @@ def _verify_export(path: Path, source_info: dict, requested_duration: float) -> 
     expected_height = source_info["height"] + source_info["height"] % 2
     if (info["width"], info["height"]) != (expected_width, expected_height):
         raise MediaError("export_dimension_mismatch", "Export dimensions do not match the source.")
-    if len(info["audio_streams"]) != len(source_info["audio_streams"]):
+    if mute_source_audio and info["audio_streams"]:
+        raise MediaError("export_audio_unexpected", "The muted export contains an audio stream.")
+    if not mute_source_audio and len(info["audio_streams"]) != len(source_info["audio_streams"]):
         raise MediaError(
             "export_audio_missing", "The export did not preserve every source audio stream."
         )
@@ -403,7 +419,13 @@ def _verify_export(path: Path, source_info: dict, requested_duration: float) -> 
             "full_decode": "passed",
             "video_codec": "h264",
             "audio_stream_count": len(info["audio_streams"]),
-            "audio_preservation": "verified" if source_info["has_audio"] else "not_applicable",
+            "audio_preservation": (
+                "muted"
+                if mute_source_audio
+                else "verified"
+                if source_info["has_audio"]
+                else "not_applicable"
+            ),
             "duration_tolerance_seconds": tolerance,
         },
     }
@@ -414,12 +436,13 @@ def export_trim(
     destination: Path,
     start_seconds: float,
     end_seconds: float,
+    mute_source_audio: bool = False,
 ) -> dict:
     """Accurate, audio-preserving H.264/AAC MP4 export with atomic publication.
 
     Output-side seeking decodes through the in-point instead of using keyframe
     stream-copy cuts. Frame quantization and AAC priming permit the returned small
-    duration tolerance. All original audio streams are explicitly mapped. The
+    duration tolerance. A muted cut omits every source audio stream. The
     existing destination remains untouched if encoding or verification fails.
     """
     source = _source(source)
@@ -446,8 +469,7 @@ def export_trim(
                 f"{end - start:.9f}",
                 "-map",
                 f"0:{info['video_index']}",
-                "-map",
-                "0:a?",
+                *(["-an"] if mute_source_audio else ["-map", "0:a?"]),
                 "-sn",
                 "-dn",
                 "-map_metadata",
@@ -477,7 +499,7 @@ def export_trim(
             timeout=EXPORT_TIMEOUT,
             purpose="Video export",
         )
-        result = _verify_export(staged, info, end - start)
+        result = _verify_export(staged, info, end - start, mute_source_audio)
         if _sha256(source) != source_hash:
             raise MediaError(
                 "source_changed", "The source changed during export; the output was withheld."
@@ -488,6 +510,7 @@ def export_trim(
                 "output_sha256": _sha256(staged),
                 "start_seconds": start,
                 "end_seconds": end,
+                "mute_source_audio": mute_source_audio,
                 "time_origin": "source_file",
             }
         )

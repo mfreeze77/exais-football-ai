@@ -39,6 +39,7 @@ class ClipPatch(Contract):
     phase: Phase | None = None
     review_status: ReviewStatus | None = None
     favorite: bool | None = None
+    mute_source_audio: bool | None = None
     archived: bool | None = None
     description: Annotated[str, Field(max_length=10000)] | None = None
     start_seconds: Annotated[float, Field(ge=0)] | None = None

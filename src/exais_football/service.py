@@ -23,6 +23,7 @@ EDITABLE = {
     "phase",
     "review_status",
     "favorite",
+    "mute_source_audio",
     "archived",
     "start_seconds",
     "end_seconds",
@@ -31,7 +32,7 @@ EDITABLE = {
 }
 CLIP_SELECT = """
 SELECT c.*, a.duration AS source_duration, a.sha256 AS source_sha256,
-       a.filename AS original_filename, a.width, a.height, a.fps, a.has_audio
+       a.filename AS original_filename, a.width, a.height, a.fps, a.has_audio, a.camera_metadata
 FROM clips c JOIN assets a ON a.id=c.asset_id
 """
 
@@ -80,7 +81,8 @@ class Catalog:
             raise CatalogError("clip_not_found", "This clip does not exist", 404)
         clip = dict(row)
         clip["source_asset_id"] = clip.pop("asset_id")
-        for field in ("favorite", "archived", "has_audio"):
+        clip["camera_metadata"] = json.loads(clip["camera_metadata"] or "{}")
+        for field in ("favorite", "archived", "has_audio", "mute_source_audio"):
             clip[field] = bool(clip[field])
         clip["duration"] = clip["end_seconds"] - clip["start_seconds"]
         clip["tags"] = [
@@ -96,6 +98,7 @@ class Catalog:
             )
         ]
         clip["source_url"] = f"/api/clips/{clip_id}/source"
+        clip["playback_url"] = f"/api/clips/{clip_id}/playback"
         clip["thumbnail_url"] = f"/api/clips/{clip_id}/thumbnail"
         return clip
 
@@ -127,7 +130,15 @@ class Catalog:
             raise CatalogError("source_missing", "The original media file is missing", 404)
         return path
 
-    def ingest(self, staged: Path, filename: str, title: str = "", game_id: str | None = None):
+    def ingest(
+        self,
+        staged: Path,
+        filename: str,
+        title: str = "",
+        game_id: str | None = None,
+        *,
+        mute_source_audio: bool = False,
+    ):
         filename = filename.replace("\\", "/").rsplit("/", 1)[-1]
         if not filename or len(filename) > 240 or any(ord(c) < 32 for c in filename):
             raise CatalogError("invalid_filename", "Choose a video with a normal filename")
@@ -145,7 +156,8 @@ class Catalog:
             if game_id:
                 self._require(connection, "games", game_id)
             existing = connection.execute(
-                "SELECT c.id FROM clips c JOIN assets a ON c.asset_id=a.id WHERE a.sha256=?",
+                "SELECT c.id FROM clips c JOIN assets a ON c.asset_id=a.id WHERE a.sha256=? "
+                "ORDER BY c.created_at,c.id LIMIT 1",
                 (source_hash,),
             ).fetchone()
             if existing:
@@ -159,7 +171,8 @@ class Catalog:
             if game_id:
                 self._require(connection, "games", game_id)
             existing = connection.execute(
-                "SELECT c.id FROM clips c JOIN assets a ON c.asset_id=a.id WHERE a.sha256=?",
+                "SELECT c.id FROM clips c JOIN assets a ON c.asset_id=a.id WHERE a.sha256=? "
+                "ORDER BY c.created_at,c.id LIMIT 1",
                 (source_hash,),
             ).fetchone()
             if existing:
@@ -174,7 +187,7 @@ class Catalog:
                 staged.replace(destination)
             connection.execute(
                 """INSERT INTO assets(id,sha256,path,filename,size,duration,width,height,
-                   fps,has_audio,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                   fps,has_audio,created_at,camera_metadata) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     asset_id,
                     source_hash,
@@ -187,12 +200,22 @@ class Catalog:
                     metadata["fps"],
                     int(metadata["has_audio"]),
                     timestamp,
+                    encode(metadata.get("camera_metadata", {})),
                 ),
             )
             connection.execute(
                 """INSERT INTO clips(id,asset_id,game_id,title,start_seconds,end_seconds,
-                   created_at,updated_at) VALUES(?,?,?,?,0,?,?,?)""",
-                (clip_id, asset_id, game_id, title, metadata["duration"], timestamp, timestamp),
+                   created_at,updated_at,mute_source_audio) VALUES(?,?,?,?,0,?,?,?,?)""",
+                (
+                    clip_id,
+                    asset_id,
+                    game_id,
+                    title,
+                    metadata["duration"],
+                    timestamp,
+                    timestamp,
+                    mute_source_audio,
+                ),
             )
             clip = self._record_revision(connection, clip_id)
         try:
@@ -309,7 +332,10 @@ class Catalog:
             if revision is None:
                 raise CatalogError("revision_not_found", "This saved revision does not exist", 404)
             snapshot = json.loads(revision[0])
-            patch = ClipPatch(version=current_version, **{key: snapshot[key] for key in EDITABLE})
+            patch = ClipPatch(
+                version=current_version,
+                **{key: snapshot[key] for key in EDITABLE if key in snapshot},
+            )
             return self._patch(connection, clip_id, patch)
 
     def list_entities(self, table: str) -> list[dict]:
