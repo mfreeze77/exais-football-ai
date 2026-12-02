@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +13,14 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, File, Form, UploadFile
 from pydantic import Field, TypeAdapter, ValidationError
 
-from .highlight_media import FPS, cut_frame_count, probe_audio, render_highlight
+from .highlight_media import (
+    FPS,
+    HOLD_FRAMES,
+    cut_frame_count,
+    highlight_hold_frame,
+    probe_audio,
+    render_highlight,
+)
 from .media import MAX_DURATION_SECONDS, MediaError
 from .service import CatalogError, file_sha256
 from .study_models import SelectedClip
@@ -61,10 +69,15 @@ def _queue(catalog, jobs, playlist_id, expected, uploads, mix):
             def freeze(db):
                 playlist = catalog._require(db, "playlists", playlist_id)
                 segments = [
-                    {**row, "mute_source_audio": bool(row["mute_source_audio"])}
+                    {
+                        **row,
+                        "mute_source_audio": bool(row["mute_source_audio"]),
+                        "highlight_marker": json.loads(row["highlight_marker"] or "null"),
+                    }
                     for row in db.execute(
                         "SELECT c.id AS clip_id,c.title,c.version,a.sha256 AS source_sha256,"
-                        "c.start_seconds,c.end_seconds,c.mute_source_audio FROM playlist_items p "
+                        "c.start_seconds,c.end_seconds,c.mute_source_audio,c.highlight_marker "
+                        "FROM playlist_items p "
                         "JOIN clips c ON c.id=p.clip_id JOIN assets a ON a.id=c.asset_id "
                         "WHERE p.playlist_id=? ORDER BY p.ordinal",
                         (playlist_id,),
@@ -80,10 +93,13 @@ def _queue(catalog, jobs, playlist_id, expected, uploads, mix):
                         "The playlist order or a cut changed. Reopen Export playlist to review it.",
                         409,
                     )
-                duration = (
-                    sum(cut_frame_count(s["start_seconds"], s["end_seconds"]) for s in segments)
-                    / FPS
-                )
+                total_frames = 0
+                for segment in segments:
+                    frames = cut_frame_count(segment["start_seconds"], segment["end_seconds"])
+                    if highlight_hold_frame(segment, frames) is not None:
+                        frames += HOLD_FRAMES
+                    total_frames += frames
+                duration = total_frames / FPS
                 if duration > MAX_DURATION_SECONDS:
                     raise CatalogError(
                         "highlight_too_long", "The highlight exceeds the local duration limit", 422

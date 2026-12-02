@@ -104,3 +104,17 @@ The lookup reads the local directory and requires no external request. Its resul
 `POST /api/clips/{id}/field-lookup` with `{}` runs an explicit nearby search for an `unknown` pin. The server sends a small search area around the clip’s GPS coordinates to OpenStreetMap, saves qualifying named American-football pitches to the local field directory and returns the refreshed clip. For any other pin state the endpoint returns the clip directly. An unavailable public lookup returns HTTP 503. Map data is attributed to [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
 `POST /api/fields` accepts `{name, locality, latitude, longitude, radius_m, source_url}` for a verified venue. Supply the field’s coordinates, an integer matching radius of 10–150 metres and an HTTPS source URL. The optional locality defaults to an empty string. A new entry returns HTTP 201. An identical request returns the existing entry with HTTP 200. Conflicting details for the same name and coordinates return HTTP 409. The schema-5 SQLite catalog stores the directory and a full-library backup includes it.
+
+## Library categories (EFA-054)
+
+`GET /api/film-categories` returns the library’s nullable `home_field_id`, saved fields with stable `id`, `name` and `locality`, and the available `recording_days` in descending order. `PUT /api/film-categories/home` accepts a saved field UUID in `field_id`, or explicit null to clear the choice. An unknown field returns HTTP 404. Schema 6 assigns stable IDs to existing fields and preserves the directory and home choice across backup and restore.
+
+Each clip exposes `recording_day` (ISO calendar date or null) and `game_site` (`home`, `away` or `unknown`). The day uses the original camera clock and requires an explicit recording tag. With a chosen home field, a pin uniquely matching that field is home. A pin outside its radius is away, even if the visiting field has no saved name. Missing GPS, an unset home field, or overlapping matches that include the home field produce an unknown game site. Uniquely matched fields include their stable ID in `field_location.field.id`.
+
+`GET /api/clips` and saved-search filters support `recording_day` (date or `unknown`), `field_id` (UUID or `unknown` for no unique field) and `game_site`. All combine with the existing roster-player and study filters before pagination. Player assignments are human clip labels. Changing the home field updates the derived categories for existing and future clips.
+
+## Playlist highlight arrow and freeze (EFA-055)
+
+`PATCH /api/clips/{id}` accepts the clip’s current `version` and nullable `highlight_marker`. A marker has finite numeric `at_seconds`, `x` and `y`. Time is relative to the original video, from zero up to its exclusive end. The arrow tip uses fractional coordinates from 0 to 1 in the displayed camera picture, measured from the upper left. Saving, replacing and clearing a marker participate in revision history.
+
+Each queued playlist highlight snapshots the marker with its clip revision and source hash. A marker within the saved in/out interval inserts 60 frames at 30 fps with the arrow on the held picture. Markers outside the cut are inactive. Game audio pauses for those two seconds and resumes with the picture. Music and narration use the extended highlight timeline. Each segment’s manifest records its source range, output interval and optional `arrow_freeze` with the effective sample time and hold interval. Ordinary study playback and individual trim exports use the saved source interval.

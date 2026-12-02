@@ -37,10 +37,24 @@ for retry until the import panel is dismissed or the tab closes.
 For a camera ZIP, the app checks the archive and then imports supported videos from nested folders. Open **File results** to see each member’s path and result. An invalid archive is rejected as a whole. A damaged video in a valid ZIP can fail after other clips have been imported. Fix the affected files and choose the ZIP again. Duplicate detection preserves edits and audio settings on existing clips. Use a single, unencrypted ZIP with stored or Deflate-compressed entries. The archive and each entry must fit the configured upload limit. A ZIP can contain up to 512 entries and expand to the smaller of 8 GiB or four times the upload limit.
 
 Search matches titles, original filenames, coaching summaries, tags, and saved
-notes. Filter by game or player directly; **Filters** also exposes phase, review
-status, and a single tag. **Favorites**, **To review**, and **Archive** are saved
+notes. Choose a game or roster player above the cards. Open **Filters** to add
+a recording day, football field, game site, phase, review status, or tag.
+Filters work together. For example, choose a player, then **Away** to see that
+player’s road-game clips. **Favorites**, **To review**, and **Archive** are saved
 views: To review selects clips explicitly marked **In review**. The archive is
 separate from the active clip counts. Large result sets load in groups of 60.
+
+Cards show the recording day from the camera’s recording tag, using the date as
+written at the camera. **Unknown recording day** includes clips with only file
+creation, import, or container creation dates. A card shows the roster names
+assigned in review or through **Film-study tools → Select & edit**.
+
+In **Games & players → Home field**, choose your team’s field from the local
+directory. The change applies to the whole library. A camera pin within that
+field’s saved radius gives **Home**. A pin outside it gives **Away**, even if
+the opposing field has no saved name. **Unknown** covers missing GPS, an unset
+home field, or a pin that matches both the home field and another field.
+**Football field → Unidentified field** finds clips without a unique field match.
 
 Games and players can be created in this milestone. Editing or deleting catalog
 entries is not yet exposed in the UI. Tags are comma separated, with a maximum
@@ -69,6 +83,19 @@ Use **IN** and **OUT** to set the useful range in seconds, or pause at a moment
 and choose **Mark current**. The in mark must be before the out mark and both must
 be within the original source duration. **Use full clip** resets the selection.
 The highlighted bar shows the range and current playback position.
+
+To point out a player, pause near the desired moment and select **Place arrow**.
+Click the player in the picture to set the tip of the arrow. For keyboard
+placement, use the arrow keys to move the tip, hold Shift for larger steps, and
+press Enter to place it. Escape cancels placement. Choose **Save changes** to
+keep the arrow on this cut. **Show arrow** returns to its frame. **Replace
+arrow** and **Remove arrow** let you revise your choice.
+
+Each cut can have one arrow. The playlist highlight holds the marked frame for
+two seconds when its source timestamp falls at or after IN and before OUT.
+Moving the trim past the arrow keeps its position available if you widen the
+trim again. Source playback and individual selection exports use the original
+play timing.
 
 **Loop selection** repeatedly plays between the current draft marks. Starting
 playback outside that range moves to the in mark. While paused, you can seek
@@ -154,12 +181,12 @@ A full-cut export from a camera whose picture starts late includes its final fra
 ## Export a playlist highlight
 
 1. Save the in and out points on each play. Open a playlist, arrange its clips with the arrows, and select **Export playlist**.
-2. Review the cuts in order. Each entry shows its time in the highlight and its original film time.
+2. Review the cuts in order. Each entry shows its time in the highlight and its original film time. A saved player arrow adds a two-second pause to the displayed highlight timeline. If a trim excludes an arrow, the entry says so.
 3. For a music bed, choose an MP3 or another supported audio file. Music starts with the first play and repeats if the track is shorter than the highlight.
 4. To add coaching tips, choose a voiceover file or select **Record voiceover** and allow microphone access. Stop and listen to the take. You can discard it or record again. Set the narration start in seconds on the highlight timeline. Narration plays once and ends when the recording or the highlight ends.
 5. Set the original sound, music and voiceover volumes. Their starting levels are 100%, 25% and 100%. Set a level to zero to mute it. Submit the export and open **Exports** to download the finished MP4. You can return here after reloading the app.
 
-The renderer fits each cut into a 1280 × 720 picture at 30 frames per second, keeping its aspect ratio. Each cut lasts at least one frame. The first audio stream of each unmuted cut supplies game sound. Silent and muted cuts have silence on that track, so music and narration continue through them. The final mix is stereo AAC. FFmpeg runs locally. The catalog retains uploaded audio and microphone takes submitted for export, along with the output and its source timing. Full-library backup includes these files.
+The renderer fits each cut into a 1280 × 720 picture at 30 frames per second, keeping its aspect ratio. Each cut lasts at least one frame. The first audio stream of each unmuted cut supplies game sound. Game sound pauses during an arrow hold and resumes with the play. Music and narration follow the highlight timeline through pauses and muted cuts. The final mix is stereo AAC. FFmpeg runs locally. The catalog retains uploaded audio and microphone takes submitted for export, along with the output and its source timing. Full-library backup includes these files.
 
 Music and voice files each have a 64 MiB limit, or the configured upload limit when it is smaller. The recording controls need a compatible browser and microphone permission at the local film-room address. Recording includes an audio preview. You can also supply narration recorded elsewhere.
 

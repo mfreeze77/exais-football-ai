@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from .config import Settings
 from .db import Database
-from .field_locations import field_location
+from .field_locations import RECORDING_DAY_SQL, asset_category_sql, clip_field_and_site
 from .media import MediaError, generate_thumbnail, probe_video
 from .models import ClipPatch
 from .tagging import canonical_tags
@@ -30,10 +30,12 @@ EDITABLE = {
     "end_seconds",
     "tags",
     "player_ids",
+    "highlight_marker",
 }
-CLIP_SELECT = """
+CLIP_SELECT = f"""
 SELECT c.*, a.duration AS source_duration, a.sha256 AS source_sha256,
-       a.filename AS original_filename, a.width, a.height, a.fps, a.has_audio, a.camera_metadata
+       a.filename AS original_filename, a.width, a.height, a.fps, a.has_audio, a.camera_metadata,
+       {RECORDING_DAY_SQL} AS recording_day
 FROM clips c JOIN assets a ON a.id=c.asset_id
 """
 
@@ -83,7 +85,10 @@ class Catalog:
         clip = dict(row)
         clip["source_asset_id"] = clip.pop("asset_id")
         clip["camera_metadata"] = json.loads(clip["camera_metadata"] or "{}")
-        clip["field_location"] = field_location(connection, clip["camera_metadata"])
+        clip["field_location"], clip["game_site"] = clip_field_and_site(
+            connection, clip["source_asset_id"], clip["camera_metadata"]
+        )
+        clip["highlight_marker"] = json.loads(clip["highlight_marker"] or "null")
         for field in ("favorite", "archived", "has_audio", "mute_source_audio"):
             clip[field] = bool(clip[field])
         clip["duration"] = clip["end_seconds"] - clip["start_seconds"]
@@ -229,6 +234,28 @@ class Catalog:
 
     def list_clips(self, **filters) -> dict:
         where, parameters = ["c.archived=?"], [int(filters.get("archived", False))]
+        if day := filters.get("recording_day"):
+            if day == "unknown":
+                where.append(f"({RECORDING_DAY_SQL}) IS NULL")
+            else:
+                where.append(f"({RECORDING_DAY_SQL})=?")
+                parameters.append(str(day))
+        categories = []
+        if field_id := filters.get("field_id"):
+            if field_id == "unknown":
+                categories.append("k.field_id IS NULL")
+            else:
+                categories.append("k.field_id=?")
+                parameters.append(str(field_id))
+        if site := filters.get("game_site"):
+            categories.append("k.game_site=?")
+            parameters.append(site)
+        if categories:
+            where.append(
+                f"a.id IN (SELECT k.asset_id FROM ({asset_category_sql()}) k WHERE "
+                + " AND ".join(categories)
+                + ")"
+            )
         for field in ("game_id", "phase", "review_status", "favorite"):
             if filters.get(field) is not None:
                 where.append(f"c.{field}=?")
@@ -281,6 +308,12 @@ class Catalog:
         if "tags" in changes:
             changes["tags"] = canonical_tags(connection, changes["tags"])
         updated = {**current, **changes}
+        if marker := changes.get("highlight_marker"):
+            if marker["at_seconds"] >= current["source_duration"]:
+                raise CatalogError(
+                    "invalid_marker", "Choose a frame inside the original video", 422
+                )
+            changes["highlight_marker"] = encode(marker)
         if not 0 <= updated["start_seconds"] < updated["end_seconds"] <= current["source_duration"]:
             raise CatalogError(
                 "invalid_range", "Choose an in/out range inside the original video", 422
@@ -334,6 +367,7 @@ class Catalog:
             if revision is None:
                 raise CatalogError("revision_not_found", "This saved revision does not exist", 404)
             snapshot = json.loads(revision[0])
+            snapshot.setdefault("highlight_marker", None)
             patch = ClipPatch(
                 version=current_version,
                 **{key: snapshot[key] for key in EDITABLE if key in snapshot},

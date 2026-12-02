@@ -1,12 +1,12 @@
 import { api, upload } from "./api.js";
 import { $, duration, el } from "./ui.js";
+import { highlightFPS, holdFrames, markerInCut, cutFrameCount, markerFrame } from "./highlight-marker.js";
 
 const audioFormats = [
   ["audio/webm", "webm"], ["audio/ogg", "ogg"], ["audio/mp4", "m4a"],
   ["audio/aac", "aac"], ["audio/mpeg", "mp3"], ["audio/wav", "wav"],
 ];
 const maxTrackBytes = 64 * 1024 * 1024;
-const highlightFPS = 30;
 
 function timecode(seconds) {
   const milliseconds = Math.round(seconds * 1000);
@@ -59,14 +59,21 @@ export class PlaylistExport {
     let frames = 0;
     $("#highlight-clips").replaceChildren(...cuts.map(clip => {
       const start = frames / highlightFPS;
-      // Match cut_frame_count in highlight_media.py, including sub-frame source selections.
-      frames += Math.max(1, Math.floor((clip.end_seconds - clip.start_seconds) * highlightFPS + 0.5));
+      const cutFrames = cutFrameCount(clip.start_seconds, clip.end_seconds);
+      const marker = clip.highlight_marker;
+      const hasHold = markerInCut(marker, clip.start_seconds, clip.end_seconds);
+      frames += cutFrames + (hasHold ? holdFrames : 0);
       const row = el("li");
       row.append(
         el("strong", "", clip.title),
         el("span", "highlight-time", `Highlight ${timecode(start)} – ${timecode(frames / highlightFPS)}`),
         el("span", "muted", `Source ${timecode(clip.start_seconds)} – ${timecode(clip.end_seconds)}`),
       );
+      if (hasHold) {
+        const atFrame = markerFrame(marker, clip.start_seconds, clip.end_seconds);
+        const holdStart = start + atFrame / highlightFPS;
+        row.append(el("span", "muted", `Player arrow ${timecode(holdStart)} – ${timecode(holdStart + holdFrames / highlightFPS)}`));
+      } else if (marker) row.append(el("span", "muted", "Player arrow outside this trim"));
       if (clip.mute_source_audio) row.append(el("span", "muted", "Original audio muted"));
       return row;
     }));

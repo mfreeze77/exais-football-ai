@@ -14,6 +14,7 @@
 import assert from "node:assert/strict";
 import { qualifyHighlightExport } from "./highlight_ui.mjs";
 import { verifyZipImport } from "./zip_ui.mjs";
+import { verifyFilmCategories } from "./category_ui.mjs";
 import { qualifyTaxonomy } from "./taxonomy_ui.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -316,6 +317,7 @@ try {
   passed("archive/restore, tablet layout, small-screen playlist access");
   await qualifyTaxonomy({ page, request, first, second, until, shot });
   await verifyZipImport({page, workspace, clips, run, python});
+  await verifyFilmCategories({page, request, first, second, player, until});
   assert.deepEqual(failures, [], "Browser runtime or CSP errors");
   console.log(`UI SMOKE PASSED (${browserName})`);
 } catch (error) {

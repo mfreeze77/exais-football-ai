@@ -2,6 +2,7 @@ import { api, upload, localURL, playbackURL } from "./api.js";
 import { $, $$, el, button, icon, iconButton, duration, friendly, dateLabel, fillSelect, toast, choose, isEditing, externalLink, recordingMapLink } from "./ui.js";
 
 import { parseTags, formatTags } from "./tag-input.js";
+import { HighlightMarkerEditor } from "./highlight-marker.js";
 
 const editableIds = ["edit-title", "edit-game", "edit-phase", "edit-status", "edit-tags", "edit-description", "edit-favorite", "edit-mute-source", "edit-archived", "trim-start", "trim-end"];
 
@@ -12,6 +13,7 @@ export class ReviewController {
     this.onExport = onExport;
     this.dialog = $("#review-dialog");
     this.video = $("#review-video");
+    this.marker = new HighlightMarkerEditor(this.video, () => this.updateDraftState());
     this.clip = null;
     this.notes = [];
     this.session = [];
@@ -36,7 +38,11 @@ export class ReviewController {
     });
     $("#edit-tags").addEventListener("input", () => this.validateTagInput());
     $("#review-close").addEventListener("click", () => this.requestClose());
-    this.dialog.addEventListener("cancel", event => { event.preventDefault(); this.requestClose(); });
+    this.dialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      if (this.marker.pending) this.marker.cancel();
+      else this.requestClose();
+    });
     this.dialog.addEventListener("close", () => { this.video.pause(); cancelAnimationFrame(this.frameRequest); });
     $("#save-clip").addEventListener("click", () => this.saveAll());
     $("#export-clip").addEventListener("click", () => this.export());
@@ -129,6 +135,7 @@ export class ReviewController {
     const token = ++this.token;
     this.loading = true;
     this.clip = null;
+    this.marker.reset(null, 0);
     this.video.pause();
     this.video.removeAttribute("src");
     this.video.load();
@@ -203,6 +210,7 @@ export class ReviewController {
     this.video.muted = Boolean(clip.mute_source_audio);
     this.video.src = playbackURL(clip);
     this.video.load();
+    this.marker.reset(clip.highlight_marker, clip.source_duration);
     this.baseline = JSON.stringify(this.draft());
     this.renderNotes();
     const details = $("#source-detail-list");
@@ -361,6 +369,7 @@ export class ReviewController {
       player_ids: $$('#edit-players input:checked').map(input => input.value).sort(),
       favorite: $("#edit-favorite").checked,
       mute_source_audio: $("#edit-mute-source").checked,
+      highlight_marker: this.marker.value,
       archived: $("#edit-archived").checked,
       start_seconds: Number($("#trim-start").value),
       end_seconds: Number($("#trim-end").value),
@@ -381,6 +390,7 @@ export class ReviewController {
     const dirty = this.hasUnsavedWork();
     const valid = this.validRange();
     const [start, end] = this.range();
+    this.marker.setRange(start, end);
     $("#draft-status").textContent = this.saving ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved";
     $("#draft-status").classList.toggle("dirty", dirty);
     $("#review-version").textContent = `Saved version ${this.clip.version}`;

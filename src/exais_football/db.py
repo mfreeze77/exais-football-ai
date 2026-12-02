@@ -10,9 +10,10 @@ from pathlib import Path
 from uuid import uuid4
 
 from .evolution import migrate_v3
+from .field_locations import distance_m
 from .tagging import migrate_v2
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 SCHEMA = """
 BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS games (
@@ -125,6 +126,35 @@ def migrate_v5(connection: sqlite3.Connection) -> None:
     connection.execute("PRAGMA user_version=5")
 
 
+def migrate_v6(connection: sqlite3.Connection) -> None:
+    connection.execute("ALTER TABLE clips ADD COLUMN highlight_marker TEXT")
+    connection.execute("ALTER TABLE football_fields RENAME TO football_fields_v5")
+    connection.execute("""
+        CREATE TABLE football_fields (
+            id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL COLLATE NOCASE, locality TEXT NOT NULL,
+            latitude REAL NOT NULL CHECK(latitude BETWEEN -90 AND 90),
+            longitude REAL NOT NULL CHECK(longitude BETWEEN -180 AND 180),
+            radius_m INTEGER NOT NULL CHECK(radius_m BETWEEN 10 AND 150), source_url TEXT NOT NULL,
+            UNIQUE(name,latitude,longitude)
+        )
+    """)
+    rows = connection.execute(
+        "SELECT name,locality,latitude,longitude,radius_m,source_url FROM football_fields_v5"
+    )
+    connection.executemany(
+        "INSERT INTO football_fields VALUES(?,?,?,?,?,?,?)", ((str(uuid4()), *row) for row in rows)
+    )
+    connection.execute("DROP TABLE football_fields_v5")
+    connection.execute("CREATE INDEX football_fields_lat ON football_fields(latitude)")
+    connection.execute("""
+        CREATE TABLE film_home_field (
+            singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+            field_id TEXT NOT NULL REFERENCES football_fields(id)
+        )
+    """)
+    connection.execute("PRAGMA user_version=6")
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = path
@@ -153,7 +183,7 @@ class Database:
                 elif current == 2:
                     self._backup_catalog(2)
                     migrate_v3(connection)
-                elif current in (3, 4):
+                elif current in (3, 4, 5):
                     self._backup_catalog(current)
                 elif current != SCHEMA_VERSION:
                     raise RuntimeError("Unsupported catalog schema; migration was stopped")
@@ -161,6 +191,8 @@ class Database:
                     migrate_v4(connection)
                 if current < 5:
                     migrate_v5(connection)
+                if current < 6:
+                    migrate_v6(connection)
                 connection.commit()
             except BaseException:
                 connection.rollback()
@@ -234,6 +266,7 @@ class Database:
     def _open(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         connection.row_factory = sqlite3.Row
+        connection.create_function("field_distance_m", 4, distance_m, deterministic=True)
         connection.execute("PRAGMA foreign_keys=ON")
         connection.execute("PRAGMA busy_timeout=10000")
         return connection

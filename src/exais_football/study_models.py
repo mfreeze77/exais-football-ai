@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -12,6 +13,9 @@ from .tagging import normalize_tag
 
 Version = Annotated[int, Field(strict=True, ge=1)]
 Time = Annotated[float, Field(ge=0)]
+RecordingDay = date | Literal["unknown"]
+FieldFilter = UUID | Literal["unknown"]
+GameSite = Literal["home", "away", "unknown"]
 
 
 class SelectedClip(Contract):
@@ -76,6 +80,9 @@ class ViewCreate(Contract):
 
 
 class ClipFilters(Contract):
+    recording_day: RecordingDay | None = None
+    field_id: FieldFilter | None = None
+    game_site: GameSite | None = None
     q: Annotated[str, Field(max_length=200)] | None = None
     game_id: UUID | None = None
     player_id: UUID | None = None
