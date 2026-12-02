@@ -45,6 +45,10 @@ def highlight_hold_frame(segment, frames):
     at, x, y = (_number(marker.get(k)) for k in ("at_seconds", "x", "y"))
     if at is None or x is None or y is None or not (0 <= x <= 1 and 0 <= y <= 1):
         raise MediaError("invalid_marker", "The highlight arrow needs a time and screen position.")
+    if marker.get("direction", "down") not in ("down", "up"):
+        raise MediaError(
+            "invalid_marker", "Choose an up or down direction for the highlight arrow."
+        )
     start, end = segment["start_seconds"], segment["end_seconds"]
     if not start <= at < end:
         return None
@@ -223,8 +227,9 @@ def _encode_cut(source, info, start, end, frames, target, cancel, segment, hold_
             "-i",
             str(arrow),
         ]
-        direction = "vflip" if y < 0.5 else "null"
-        top = f"(main_h-1)*{y:.12f}" + ("" if y < 0.5 else "-(overlay_h-1)")
+        points_up = marker.get("direction", "down") == "up"
+        direction = "vflip" if points_up else "null"
+        top = f"(main_h-1)*{y:.12f}" + ("" if points_up else "-(overlay_h-1)")
         # Open a gap after the picked picture. CFR sampling holds it across the gap.
         # Padding also supplies that hold when the marker is on the final picture.
         video += (
@@ -508,6 +513,7 @@ def render_highlight(
             if hold_frame is not None:
                 arrow_freeze = {
                     **segment["highlight_marker"],
+                    "direction": segment["highlight_marker"].get("direction", "down"),
                     "source_sample_seconds": start + hold_frame / FPS,
                     "output_start_seconds": (elapsed_frames + hold_frame) / FPS,
                     "output_end_seconds": (elapsed_frames + hold_frame + HOLD_FRAMES) / FPS,

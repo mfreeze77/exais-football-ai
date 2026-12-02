@@ -36,6 +36,12 @@ class HighlightMarker(Contract):
     at_seconds: Annotated[float, Field(strict=True, ge=0)]
     x: Annotated[float, Field(strict=True, ge=0, le=1)]
     y: Annotated[float, Field(strict=True, ge=0, le=1)]
+    direction: Literal["down", "up"] = "down"
+
+    @classmethod
+    def from_storage(cls, raw: str | None) -> dict | None:
+        """Apply current defaults to a live clip, including pre-direction markers."""
+        return cls.model_validate_json(raw).model_dump() if raw is not None else None
 
 
 class ClipPatch(Contract):

@@ -13,7 +13,7 @@ from .config import Settings
 from .db import Database
 from .field_locations import RECORDING_DAY_SQL, asset_category_sql, clip_field_and_site
 from .media import MediaError, generate_thumbnail, probe_video
-from .models import ClipPatch
+from .models import ClipPatch, HighlightMarker
 from .tagging import canonical_tags
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
@@ -88,7 +88,7 @@ class Catalog:
         clip["field_location"], clip["game_site"] = clip_field_and_site(
             connection, clip["source_asset_id"], clip["camera_metadata"]
         )
-        clip["highlight_marker"] = json.loads(clip["highlight_marker"] or "null")
+        clip["highlight_marker"] = HighlightMarker.from_storage(clip["highlight_marker"])
         for field in ("favorite", "archived", "has_audio", "mute_source_audio"):
             clip[field] = bool(clip[field])
         clip["duration"] = clip["end_seconds"] - clip["start_seconds"]
@@ -313,7 +313,7 @@ class Catalog:
                 raise CatalogError(
                     "invalid_marker", "Choose a frame inside the original video", 422
                 )
-            changes["highlight_marker"] = encode(marker)
+            changes["highlight_marker"] = encode(patch.highlight_marker.model_dump())
         if not 0 <= updated["start_seconds"] < updated["end_seconds"] <= current["source_duration"]:
             raise CatalogError(
                 "invalid_range", "Choose an in/out range inside the original video", 422
