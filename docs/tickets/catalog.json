@@ -2463,7 +2463,7 @@
         "Automatic player recognition and following players as they move are outside this ticket."
       ],
       "acceptance_checks": [
-        "The reviewer can place, preview, replace and remove the arrow on a source frame. Placement excludes the picture's letterbox bars.",
+        "The reviewer can place, preview, replace and remove the arrow on a source frame. Placement excludes the picture's letterbox bars. Direction defaults to down, and the reviewer can switch to up while keeping the same frame and arrow tip.",
         "The marker is versioned with the individual cut, survives reload, and stores a source-relative timestamp and normalized picture coordinates.",
         "A marker inside the saved trim adds sixty marked frames at 30 fps. A marker outside the trim adds no hold. Playlist order and unmarked footage are preserved.",
         "The hold silences game sound while music and coaching narration continue on the output timeline. Muted source clips stay muted.",
@@ -2481,7 +2481,8 @@
       "evidence": [
         "Revision `845db38` passed 300 Python tests in Linux Docker and both Firefox film-room workflows. Ruff, formatting, source and wheel builds, isolated installation and browser asset checks passed.",
         "Real FFmpeg output on generated film showed the arrow on precisely 60 held frames at 30 fps, including portrait film. Decoded audio checks covered resumed source sound, source muting and continuous music and narration. Firefox exercised pointer and keyboard placement, revision saves, removal and download of the finished MP4.",
-        "The marker controls opened on an actual library clip. Placement on a specific athlete remains the reviewer's choice. Native Kinovea, a physical microphone and real-model inference were outside these checks."
+        "The marker controls opened on an actual library clip. Placement on a specific athlete remains the reviewer's choice. Native Kinovea, a physical microphone and real-model inference were outside these checks.",
+        "Revision `f09ea5d` passed 19 focused Python tests in Docker with real FFmpeg. Firefox exercised the default, switching direction, keyboard cancellation and persistence. Decoded MP4 frames confirmed a down arrow above a player in the upper half and an up arrow below a player in the lower half. New playlist jobs freeze the chosen direction. Older queued jobs retain their original orientation. A separate browser checked the direction control against an existing library clip."
       ],
       "github_issue": {
         "number": 61,
