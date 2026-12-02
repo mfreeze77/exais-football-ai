@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from .config import Settings
 from .db import Database
+from .field_locations import field_location
 from .media import MediaError, generate_thumbnail, probe_video
 from .models import ClipPatch
 from .tagging import canonical_tags
@@ -82,6 +83,7 @@ class Catalog:
         clip = dict(row)
         clip["source_asset_id"] = clip.pop("asset_id")
         clip["camera_metadata"] = json.loads(clip["camera_metadata"] or "{}")
+        clip["field_location"] = field_location(connection, clip["camera_metadata"])
         for field in ("favorite", "archived", "has_audio", "mute_source_audio"):
             clip[field] = bool(clip[field])
         clip["duration"] = clip["end_seconds"] - clip["start_seconds"]

@@ -275,6 +275,9 @@ try {
   await page.locator("#play-playlist").click();
   await visible("#review-content");
   await until(async () => (await page.locator("#review-title").textContent()) === second.title, "Session opened wrong first clip");
+  assert.equal(await page.locator("#field-location-name").textContent(), "This clip has no GPS coordinates.");
+  assert.equal(await page.locator("#field-location-links a").count(), 0);
+  assert.equal(await page.locator("#look-up-field").isVisible(), false);
   await page.locator("#next-clip").click();
   await until(async () => (await page.locator("#review-title").textContent()) === title, "Session next clip failed");
   await closeReview();

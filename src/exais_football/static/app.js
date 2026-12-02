@@ -1,5 +1,5 @@
 import { api, upload, localURL, queryString } from "./api.js";
-import { $, $$, el, icon, button, iconButton, duration, filmTime, friendly, dateLabel, fillSelect, toast, choose, debounce, mountIcons } from "./ui.js";
+import { $, $$, el, icon, button, iconButton, duration, filmTime, friendly, dateLabel, fillSelect, toast, choose, debounce, mountIcons, recordingMapLink } from "./ui.js";
 import { ReviewController } from "./review.js";
 import { StudyTools } from "./study-ui.js";
 import { TaxonomyManager } from "./taxonomy.js";
@@ -214,7 +214,17 @@ function makeClipCard(clip, index) {
   favorite.setAttribute("aria-pressed", String(clip.favorite));
   const footer = el("div", "clip-card-footer");
   footer.append(el("span", `review-badge ${clip.review_status}`, clip.archived ? "Archived" : friendly(clip.review_status)), el("span", "clip-info", `${clip.width} × ${clip.height}`));
-  card.append(open, favorite, footer);
+  card.append(open, favorite);
+  const location = clip.field_location;
+  const map = recordingMapLink(location);
+  if (map) {
+    const row = el("div", "card-location");
+    if (location.status === "matched") row.append(el("span", "card-field-name", `Likely field · ${location.field.name}`));
+    map.setAttribute("aria-label", `View GPS pin for ${clip.title} (opens in a new tab)`);
+    row.append(map);
+    card.append(row);
+  }
+  card.append(footer);
   if (state.view === "playlist") {
     const controls = el("div", "playlist-card-controls");
     controls.append(el("span", "muted", `PLAY ${String(index + 1).padStart(2, "0")}`));

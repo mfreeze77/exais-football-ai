@@ -50,6 +50,10 @@ of 40 tags of 64 characters each; the server normalizes whitespace and case.
 
 Open a clip card to enter the review dialog. Expand **Source details & keyboard controls** for the original’s GPS coordinates, altitude when supplied, and embedded date or time. A camera recording tag takes precedence over a media creation tag. The panel identifies the tag used and displays the clock and offset supplied by the file. A local clock with no offset is marked **time zone unknown**. Camera and editing software may omit these fields. For older imports, select **Read camera metadata** to check the saved original. Alternate cuts of the same original share the result.
 
+A GPS match on a clip card gives the likely football field. Choose **View GPS pin** on the card to see the camera position, which may be in the stands or along a sideline. You can also open the clip and find **Football field** below the player. Choose **Field source** there to check a matched name. The library first checks its saved field directory locally.
+
+For an unknown field, choose **Look up field**. This sends a small search area around the clip’s GPS position to OpenStreetMap and saves eligible named American-football fields in the local directory. Future clips at that location can use the saved entries. If the search finds no matching field or several qualify, the map pin is still available for inspection. A clip without embedded GPS has no pin. Public map data comes from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
 In **Details**, check **Mute original audio** and choose **Save changes** to silence that cut during study and export. For several clips, open **Film-study tools → Select & edit**, select the clips, choose **Mute original audio** under **Original audio**, and preview and apply the change. Choose **Use original audio** to bring the sound back. Clips sharing an original can have different sound settings.
 
 The player uses the full-length source timeline. Clips with muted original audio

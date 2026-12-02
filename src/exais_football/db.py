@@ -12,7 +12,7 @@ from uuid import uuid4
 from .evolution import migrate_v3
 from .tagging import migrate_v2
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 SCHEMA = """
 BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS games (
@@ -110,6 +110,21 @@ def migrate_v4(connection: sqlite3.Connection) -> None:
     connection.execute("PRAGMA user_version=4")
 
 
+def migrate_v5(connection: sqlite3.Connection) -> None:
+    connection.execute("""
+        CREATE TABLE football_fields (
+            name TEXT NOT NULL COLLATE NOCASE, locality TEXT NOT NULL,
+            latitude REAL NOT NULL CHECK(latitude BETWEEN -90 AND 90),
+            longitude REAL NOT NULL CHECK(longitude BETWEEN -180 AND 180),
+            radius_m INTEGER NOT NULL CHECK(radius_m BETWEEN 10 AND 150),
+            source_url TEXT NOT NULL,
+            PRIMARY KEY(name,latitude,longitude)
+        )
+    """)
+    connection.execute("CREATE INDEX football_fields_lat ON football_fields(latitude)")
+    connection.execute("PRAGMA user_version=5")
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = path
@@ -138,12 +153,14 @@ class Database:
                 elif current == 2:
                     self._backup_catalog(2)
                     migrate_v3(connection)
-                elif current == 3:
-                    self._backup_catalog(3)
+                elif current in (3, 4):
+                    self._backup_catalog(current)
                 elif current != SCHEMA_VERSION:
                     raise RuntimeError("Unsupported catalog schema; migration was stopped")
                 if current < 4:
                     migrate_v4(connection)
+                if current < 5:
+                    migrate_v5(connection)
                 connection.commit()
             except BaseException:
                 connection.rollback()

@@ -69,6 +69,22 @@ export function iconButton(name, label, onClick) {
   return node;
 }
 
+export function externalLink(label, value, allowedOrigin) {
+  let url;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== "https:" || url.username || url.password || (allowedOrigin && url.origin !== allowedOrigin)) return null;
+  const link = el("a", "field-link", label);
+  link.href = url.href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.append(icon("external"));
+  return link;
+}
+
+export function recordingMapLink(location) {
+  return externalLink("View GPS pin", location?.map_url, "https://www.openstreetmap.org");
+}
+
 export function duration(seconds = 0, precise = false) {
   const value = Math.max(0, Number(seconds) || 0);
   const hours = Math.floor(value / 3600);
