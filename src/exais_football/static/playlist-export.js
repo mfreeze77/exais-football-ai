@@ -67,6 +67,7 @@ export class PlaylistExport {
         el("span", "highlight-time", `Highlight ${timecode(start)} – ${timecode(frames / highlightFPS)}`),
         el("span", "muted", `Source ${timecode(clip.start_seconds)} – ${timecode(clip.end_seconds)}`),
       );
+      if (clip.mute_source_audio) row.append(el("span", "muted", "Original audio muted"));
       return row;
     }));
     this.highlightDuration = frames / highlightFPS;

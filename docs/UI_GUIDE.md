@@ -18,8 +18,10 @@ empty until you import your own footage.
    These entries are available to all clips in this workspace.
 2. Choose the **Game for these imports**, or leave the clips unassigned. This
    target is independent of the library's current game filter.
-3. Drop one or several existing video files onto the import area, or use
-   **Choose clips**. Imports run one at a time with a separate progress bar and
+3. Drop videos or a camera ZIP onto the import area, or use
+   **Choose videos or ZIPs**. To import new clips with their camera sound muted,
+   check **Mute source audio on newly imported clips** before selecting files.
+   Imports run one at a time with a separate progress bar and
    result for each file. Keep the browser tab open until the queue finishes.
 4. Each successful import appears in the library with its original duration,
    thumbnail when available, phase, tags, and review status. Identical source
@@ -31,6 +33,8 @@ can remain at **Validating & indexing** while the server inspects the video.
 Failed imports display their error and a retry button. The configured upload
 size limit is checked when the server reports it. A failed file stays available
 for retry until the import panel is dismissed or the tab closes.
+
+For a camera ZIP, the app checks the archive and then imports supported videos from nested folders. Open **File results** to see each member’s path and result. An invalid archive is rejected as a whole. A damaged video in a valid ZIP can fail after other clips have been imported. Fix the affected files and choose the ZIP again. Duplicate detection preserves edits and audio settings on existing clips. Use a single, unencrypted ZIP with stored or Deflate-compressed entries. The archive and each entry must fit the configured upload limit. A ZIP can contain up to 512 entries and expand to the smaller of 8 GiB or four times the upload limit.
 
 Search matches titles, original filenames, coaching summaries, tags, and saved
 notes. Filter by game or player directly; **Filters** also exposes phase, review
@@ -44,9 +48,16 @@ of 40 tags of 64 characters each; the server normalizes whitespace and case.
 
 ## Review a play and tighten the range
 
-Open a clip card to enter the review dialog. The video uses your original file;
-browser support for its particular container and codecs determines whether it
-plays directly. H.264/AAC MP4 is the application’s export format. If a source
+Open a clip card to enter the review dialog. Expand **Source details & keyboard controls** for the original’s GPS coordinates, altitude when supplied, and embedded date or time. A camera recording tag takes precedence over a media creation tag. The panel identifies the tag used and displays the clock and offset supplied by the file. A local clock with no offset is marked **time zone unknown**. Camera and editing software may omit these fields. For older imports, select **Read camera metadata** to check the saved original. Alternate cuts of the same original share the result.
+
+In **Details**, check **Mute original audio** and choose **Save changes** to silence that cut during study and export. For several clips, open **Film-study tools → Select & edit**, select the clips, choose **Mute original audio** under **Original audio**, and preview and apply the change. Choose **Use original audio** to bring the sound back. Clips sharing an original can have different sound settings.
+
+The player uses the full-length source timeline. Clips with muted original audio
+use a silent playback copy. Some cameras start their sound before their first
+picture or continue recording sound after the last frame. When dropping that track
+would change the clock, the app supplies verified silence so coaching notes and
+saved marks still point to the same moments. Browser support for the video’s container and codec
+determines whether it plays directly. H.264 MP4 is the application’s export format. If a source
 cannot play in the current browser, the film room displays a message and still
 allows metadata editing and a saved-selection export.
 
@@ -128,10 +139,13 @@ changes to the range or title do not rewrite an already queued export.
 
 The sidebar's **Exports** opens the queue. Pending jobs are polled until they are
 ready or fail. A completed job offers **Download MP4**; failed jobs retain a
-readable error. The backend creates an accurately trimmed H.264 MP4 with AAC
-audio when the source has an audio track. Your original remains unchanged. These
-exports contain the selected video and audio; coaching-note text and imported
-KVA drawings are not burned into them.
+readable error. The app creates an accurately trimmed H.264 MP4 with AAC audio
+when the source has an audio track and the cut’s original sound is enabled.
+A muted cut produces a video-only trim. Packaged videos and reviewed overlays
+also follow the saved audio choice. The library preserves the complete original.
+Coaching notes and KVA drawings stay available in review alongside the film.
+After changing a cut or its sound setting, export again to get an updated MP4.
+A full-cut export from a camera whose picture starts late includes its final frames.
 
 ## Export a playlist highlight
 
@@ -141,7 +155,7 @@ KVA drawings are not burned into them.
 4. To add coaching tips, choose a voiceover file or select **Record voiceover** and allow microphone access. Stop and listen to the take. You can discard it or record again. Set the narration start in seconds on the highlight timeline. Narration plays once and ends when the recording or the highlight ends.
 5. Set the original sound, music and voiceover volumes. Their starting levels are 100%, 25% and 100%. Set a level to zero to mute it. Submit the export and open **Exports** to download the finished MP4. You can return here after reloading the app.
 
-The renderer fits each cut into a 1280 × 720 picture at 30 frames per second, keeping its aspect ratio. Each cut lasts at least one frame. The first audio stream of each source supplies game sound, and silent plays get a silent bed. The final mix is stereo AAC. FFmpeg runs locally. The catalog retains uploaded audio and microphone takes submitted for export, along with the output and its source timing. Full-library backup includes these files.
+The renderer fits each cut into a 1280 × 720 picture at 30 frames per second, keeping its aspect ratio. Each cut lasts at least one frame. The first audio stream of each unmuted cut supplies game sound. Silent and muted cuts have silence on that track, so music and narration continue through them. The final mix is stereo AAC. FFmpeg runs locally. The catalog retains uploaded audio and microphone takes submitted for export, along with the output and its source timing. Full-library backup includes these files.
 
 Music and voice files each have a 64 MiB limit, or the configured upload limit when it is smaller. The recording controls need a compatible browser and microphone permission at the local film-room address. Recording includes an audio preview. You can also supply narration recorded elsewhere.
 

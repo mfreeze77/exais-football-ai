@@ -11,6 +11,7 @@ from .media import (
     MAX_DURATION_SECONDS,
     PROBE_TIMEOUT,
     MediaError,
+    _black_preroll,
     _commit_output,
     _ffmpeg_prefix,
     _local_input_options,
@@ -133,10 +134,13 @@ def _check_cancel(cancel):
         raise CatalogError("job_cancelled", "The owner cancelled this highlight export", 409)
 
 
-def _encode_cut(source, info, start, end, frames, target, cancel):
+def _encode_cut(source, info, start, end, frames, target, cancel, mute_source_audio):
     # Keep keyframe preroll so a frame already on screen at the in-point can
     # still be sampled, even when a variable-rate source has a long hold.
-    seek = max(0.0, start - 1)
+    # Seeking the demuxer, even to 0, can jump to a late first video keyframe and
+    # discard earlier audio packets. Read from the actual file start for those cuts.
+    seek = 0.0 if start < info["video_delay"] else max(0.0, start - 1)
+    input_seek = ["-ss", f"{seek:.9f}", "-noaccurate_seek"] if start >= info["video_delay"] else []
     samples = frames * (SAMPLE_RATE // FPS)
     audio_start = math.ceil((start - seek) * SAMPLE_RATE - 1e-7)
     audio_end = math.ceil((end - seek) * SAMPLE_RATE - 1e-7)
@@ -145,12 +149,23 @@ def _encode_cut(source, info, start, end, frames, target, cancel):
         f"h='max(2,2*trunc(min({HEIGHT},{WIDTH}/dar)/2))',setsar=1,pad={WIDTH}:{HEIGHT}:"
         "(ow-iw)/2:(oh-ih)/2,format=yuv420p"
     )
-    video = (
-        f"[0:{info['video_index']}]settb=AVTB,trim=end={end - seek:.9f},"
-        f"setpts=PTS-{round((start - seek) * 1_000_000)},tpad=stop_mode=clone:stop_duration=1,"
-        f"fps={FPS}:start_time=0:round=up,trim=end_frame={frames},setpts=PTS-STARTPTS,{scale}[v]"
-    )
-    if info["has_audio"]:
+    if end <= info["video_delay"]:
+        video = f"color=black:s={WIDTH}x{HEIGHT}:r={FPS},trim=end_frame={frames},format=yuv420p[v]"
+    else:
+        select = f"trim=end={end - seek:.9f}"
+        if start < info["video_delay"]:
+            # Feed the CFR sampler a frame beyond the final selected picture's PTS.
+            # Hold that same picture, including when the source ends at the out-point.
+            select += "," + _black_preroll(start - seek, pad_end=True)
+        else:
+            select = "settb=AVTB," + select
+        video = (
+            f"[0:{info['video_index']}]{select},"
+            f"setpts=PTS-{round((start - seek) * 1_000_000)},tpad=stop_mode=clone:stop_duration=1,"
+            f"fps={FPS}:start_time=0:round=up,trim=end_frame={frames},"
+            f"setpts=PTS-STARTPTS,{scale}[v]"
+        )
+    if info["has_audio"] and not mute_source_audio:
         audio = (
             f"[0:a:0]aresample={SAMPLE_RATE}:async=1:first_pts=0,"
             f"aformat=channel_layouts=stereo,apad,atrim=start_sample={audio_start}:"
@@ -165,9 +180,7 @@ def _encode_cut(source, info, start, end, frames, target, cancel):
             *_local_input_options(),
             "-threads",
             "2",
-            "-ss",
-            f"{seek:.9f}",
-            "-noaccurate_seek",
+            *input_seek,
             "-t",
             f"{end - seek + 1:.9f}",
             "-i",
@@ -386,7 +399,16 @@ def render_highlight(
         if start is None or end is None or not 0 <= start < end <= info["duration"] + 0.000001:
             raise MediaError("invalid_trim", "A highlight interval is outside its source video.")
         frames = cut_frame_count(start, end)
-        timeline.append((source, segment["clip_id"], start, end, frames))
+        timeline.append(
+            (
+                source,
+                segment["clip_id"],
+                start,
+                end,
+                frames,
+                segment.get("mute_source_audio", False),
+            )
+        )
         total_frames += frames
     duration = total_frames / FPS
     if duration > MAX_DURATION_SECONDS:
@@ -400,11 +422,11 @@ def render_highlight(
         root = Path(temporary)
         cuts, manifest = [], []
         elapsed_frames = 0
-        for i, (source, clip_id, start, end, frames) in enumerate(timeline):
+        for i, (source, clip_id, start, end, frames, mute_source_audio) in enumerate(timeline):
             stage(f"rendering_cut_{i + 1}_of_{len(timeline)}")
             digest, info = sources[source]
             path = root / f"cut{i}.mov"
-            _encode_cut(source, info, start, end, frames, path, cancel)
+            _encode_cut(source, info, start, end, frames, path, cancel, mute_source_audio)
             timing = _verify_timing(path, frames, "pcm_s16le", cancel)
             cuts.append((path, timing["frames"]))
             manifest.append(
@@ -416,6 +438,7 @@ def render_highlight(
                     "output_start_seconds": elapsed_frames / FPS,
                     "output_end_seconds": (elapsed_frames + timing["frames"]) / FPS,
                     "source_has_audio": info["has_audio"],
+                    "mute_source_audio": mute_source_audio,
                 }
             )
             elapsed_frames += timing["frames"]

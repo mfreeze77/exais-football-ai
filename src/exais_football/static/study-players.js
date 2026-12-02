@@ -1,4 +1,4 @@
-import { api, localURL } from './api.js';
+import { api, playbackURL } from './api.js';
 import { el, duration, choose } from './ui.js';
 import { input, select, check, row, section, post, clamp, media, action, details } from './tools-common.js';
 
@@ -105,7 +105,7 @@ export class SessionPlayer {
     this.position.textContent=`Clip ${p.index+1} of ${this.record.snapshot.clips.length} · ${p.replays[c.id]??0} replays · ${p.watch_again.length} watch-again clips${p.finished?' · Session complete':''}`;
     this.watchAgain.textContent=p.watch_again.includes(c.id)?'Remove watch-again flag':'Watch again';
   }
-  loadCurrent(){this.switching=true;this.video.pause();this.video.src=localURL(this.current().source_url);this.refreshLabels();this.switching=false;const generation=++this.notesGeneration;api(`/clips/${this.current().id}/notes`).then(notes=>{if(!this.closed&&generation===this.notesGeneration)this.notesHost.replaceChildren(el('h4','','Saved coaching notes'),...notes.map(n=>el('p','muted',`${n.at_seconds===null?'General':duration(n.at_seconds,true)} · ${n.body}`)));}).catch(e=>this.owner.setStatus(e.message,true));}
+  loadCurrent(){this.switching=true;this.video.pause();this.video.src=playbackURL(this.current());this.refreshLabels();this.switching=false;const generation=++this.notesGeneration;api(`/clips/${this.current().id}/notes`).then(notes=>{if(!this.closed&&generation===this.notesGeneration)this.notesHost.replaceChildren(el('h4','','Saved coaching notes'),...notes.map(n=>el('p','muted',`${n.at_seconds===null?'General':duration(n.at_seconds,true)} · ${n.body}`)));}).catch(e=>this.owner.setStatus(e.message,true));}
   persist(actionName='position',index=this.record.progress.index,at=null){
     const clip=this.record.snapshot.clips[index];const seconds=at??clamp(this.video.currentTime,clip.start_seconds,clip.end_seconds);
     const run=()=>api(`/study/sessions/${this.record.id}`,{method:'PATCH',body:{version:this.record.version,index,at_seconds:seconds,action:actionName}}).then(record=>{this.record=record;return record;});

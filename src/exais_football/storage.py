@@ -92,7 +92,13 @@ def report(catalog) -> dict:
                 kind == "thumbnails"
                 and re.fullmatch(r"thumbnails/[a-f0-9-]{36}\.jpg", relative)
                 or kind == "cache"
-                and re.fullmatch(r"cache/frames/[a-f0-9]{64}/\d{6}\.png", relative)
+                and (
+                    re.fullmatch(r"cache/frames/[a-f0-9]{64}/\d{6}\.png", relative)
+                    or re.fullmatch(
+                        r"cache/playback/[a-f0-9-]{36}/[a-f0-9]{64}/study\.(mp4|mov|m4v|mkv|avi|webm)",
+                        relative,
+                    )
+                )
                 or kind == "exports"
                 and relative in exports
             )
@@ -120,7 +126,7 @@ def report(catalog) -> dict:
         "free_bytes": shutil.disk_usage(catalog.settings.data_dir).free,
         "candidates": candidates,
         "policy": (
-            "Only thumbnails, decoded-frame PNG caches, and retained "
+            "Only thumbnails, decoded-frame PNGs, silent playback copies, and retained "
             "completed trim exports. Original film, KVA, analyses, "
             "overlays, snapshots, manifests, and backups are never cleanup candidates."
         ),

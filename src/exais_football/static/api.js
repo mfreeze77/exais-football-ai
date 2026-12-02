@@ -51,6 +51,10 @@ export function upload(path, form, onProgress) {
   });
 }
 
+export function playbackURL(clip) {
+  return `/api/clips/${encodeURIComponent(clip.id)}/playback?v=${encodeURIComponent(clip.version || 0)}`;
+}
+
 export function localURL(value) {
   if (!value) return null;
   try {

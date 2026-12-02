@@ -1,4 +1,4 @@
-import { api, upload, localURL } from './api.js';
+import { api, upload, localURL, playbackURL } from './api.js';
 import { el, duration } from './ui.js';
 import { input, select, check, row, section, details, downloadLink, post, clamp, media, action } from './tools-common.js';
 import { frameAt } from './drawing-board.js';
@@ -127,7 +127,7 @@ export class CVPanel {
     block.append(row(from.wrapper,until.wrapper),action(this.owner,'Render reviewed overlay MP4',async()=>{
       if(!this.run)throw new Error('Select an analysis run.');
       await post(`/cv/runs/${this.run.id}/overlays`,{expected_review_revision:this.projection.review_version,include_unreviewed:this.unreviewed.control.checked,include_identities:this.identities.control.checked,start_seconds:Number(from.control.value),end_seconds:Number(until.control.value)});
-      this.owner.setStatus('Overlay queued with frozen review decisions and source audio.');await this.pollJobs();
+      this.owner.setStatus('Overlay queued with the saved review decisions and audio setting.');await this.pollJobs();
     },'study-cv-render',true));this.pane.append(block);await this.refreshRuns();
     const identitySection=section('Find specifically reviewed player appearances','This view uses current per-track identity decisions, not manual whole-clip player tags. Revoked and stale identities are excluded.');
     const identityPlayer=select('Roster player to find','study-identity-filter',[{value:'',label:'Choose a player'},...this.owner.catalog().players.map(p=>({value:p.id,label:p.name}))],'');let identityOffset=0;const identityResults=el('div');
@@ -147,7 +147,11 @@ export class CVPanel {
   }
   async switchVideo(){
     const nonce=this.videoNonce=(this.videoNonce??0)+1; const selected=this.overlays?.find(a=>a.id===this.playback.control.value);const sourceTime=this.video.currentTime+this.origin;const playing=!this.video.paused;this.video.pause();
-    this.origin=selected?.manifest.start_seconds??0;this.burned=Boolean(selected);const url=localURL(selected?.download_url??this.clip.source_url);
+    this.origin=selected?.manifest.start_seconds??0;this.burned=Boolean(selected);const url=selected ? localURL(selected.download_url) : playbackURL(this.clip);
+    this.video.muted = Boolean(this.clip.mute_source_audio);
+    this.video.onvolumechange = () => {
+      if (selected && this.clip.mute_source_audio && !this.video.muted) this.video.muted = true;
+    };
     this.video.addEventListener('loadedmetadata',()=>{if(this.videoNonce!==nonce||this.closed)return;this.video.currentTime=clamp(sourceTime-this.origin,0,this.video.duration);if(playing)this.video.play().catch(e=>this.owner.setStatus(e.message,true));},{once:true});this.video.src=url;
   }
   paint(){

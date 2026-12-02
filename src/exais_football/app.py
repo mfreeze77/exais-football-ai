@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from . import __version__, cv_environment, cv_routes
+from . import __version__, camera_routes, cv_environment, cv_routes
 from .config import InstanceLock, Settings
 from .cv_jobs import register_cv
 from .highlights import AUDIO_LIMIT
@@ -40,10 +40,12 @@ from .models import (
     RestoreRequest,
     ReviewStatus,
 )
+from .playback_media import bind_native_copy, native_copy_binding, review_media
 from .service import Catalog, CatalogError, file_sha256
 from .storage import LeasedFileResponse
 from .taxonomy_routes import router as taxonomy_router
 from .workspace import workspace_lock
+from .zip_import import ZipProgress, import_zip
 
 STATIC = Path(__file__).parent / "static"
 KVA_LIMIT = 2 * 1024**2
@@ -118,7 +120,7 @@ class LocalGuard:
             )(scope, receive, send)
         path = scope.get("path", "")
         limit = 256 * 1024
-        if path == "/api/imports":
+        if path in {"/api/imports", "/api/imports/zip"}:
             limit = self.max_upload_bytes + 1024**2
         elif path.startswith("/api/playlists/") and path.endswith("/exports"):
             limit = 2 * min(AUDIO_LIMIT, self.max_upload_bytes) + 1024**2
@@ -171,6 +173,7 @@ class LocalGuard:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     catalog = Catalog(settings)
+    zip_progress = ZipProgress()
     jobs = ExportJobs(catalog)
     from .work import WorkJobs, register_recovery
     from .work_routes import router as work_router
@@ -203,6 +206,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     app.include_router(taxonomy_router(catalog))
+    app.include_router(camera_routes.router(catalog))
     app.include_router(highlight_router(catalog, work))
     app.state.instance_id = str(uuid4())
     app.state.catalog, app.state.jobs = catalog, jobs
@@ -280,6 +284,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         file: UploadFile = File(...),
         title: str = Form("", max_length=240),
         game_id: UUID | None = Form(None),
+        mute_source_audio: bool = Form(False),
     ):
         staged = settings.path(f"staging/{uuid4()}.upload")
         try:
@@ -296,10 +301,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 file.filename or "",
                 title,
                 str(game_id) if game_id else None,
+                **({"mute_source_audio": True} if mute_source_audio else {}),
             )
         finally:
             await file.close()
             staged.unlink(missing_ok=True)
+
+    @app.post("/api/imports/zip", status_code=201)
+    def import_camera_zip(
+        file: UploadFile = File(...),
+        game_id: UUID | None = Form(None),
+        mute_source_audio: bool = Form(False),
+        progress_id: UUID | None = Form(None),
+    ):
+        with zip_progress.track(progress_id) as update:
+            return import_zip(
+                catalog, file.file, str(game_id) if game_id else None, mute_source_audio, update
+            )
+
+    @app.get("/api/imports/zip/{progress_id}/progress")
+    def zip_import_progress(progress_id: UUID):
+        return zip_progress.get(progress_id)
 
     @app.get("/api/clips")
     def clips_list(
@@ -340,6 +362,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path = catalog.source_path(str(clip_id))
         media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         return FileResponse(path, media_type=media_type)
+
+    @app.api_route("/api/clips/{clip_id}/playback", methods=["GET", "HEAD"])
+    def playback(clip_id: UUID):
+        with workspace_lock(catalog):
+            path, _ = review_media(catalog, str(clip_id))
+            return LeasedFileResponse(
+                path,
+                media_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream",
+            )
 
     @app.get("/api/clips/{clip_id}/thumbnail")
     def thumbnail(clip_id: UUID):
@@ -427,20 +458,51 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise CatalogError(
                 "kinovea_unavailable", available.get("reason", "Kinovea unavailable"), 503
             )
-        original = catalog.source_path(str(clip_id))
+        clip = catalog.get_clip(str(clip_id))
         workspace = settings.path(f"reviews/{clip_id}/native")
         workspace.mkdir(parents=True, exist_ok=True)
-        video = workspace / ("clip" + original.suffix)
-        source_hash = catalog.get_clip(str(clip_id))["source_sha256"]
-        if file_sha256(original) != source_hash:
-            raise CatalogError("source_changed", "The original no longer matches its recorded hash")
-        if video.exists():
-            if file_sha256(video) != source_hash:
+        muted_copy = clip["mute_source_audio"] and clip["has_audio"]
+        original = catalog.source_path(str(clip_id))
+        video = workspace / ((f"{clip_id}-muted" if muted_copy else "clip") + original.suffix)
+        bound = (
+            native_copy_binding(
+                catalog, str(clip_id), video.relative_to(settings.data_dir).as_posix()
+            )
+            if muted_copy
+            else None
+        )
+        if bound and video.is_file():
+            if (
+                bound["source_sha256"] != clip["source_sha256"]
+                or file_sha256(original) != clip["source_sha256"]
+            ):
+                raise CatalogError(
+                    "source_changed",
+                    "The saved native handoff belongs to different source bytes",
+                    409,
+                )
+            review_hash = bound["review_sha256"]
+            if file_sha256(video) != review_hash:
                 raise CatalogError("review_copy_changed", "The native review copy has changed", 409)
         else:
-            published = _copy_review_file(original, video, source_hash)
-            if not published and file_sha256(video) != source_hash:
+            review_path, review_hash = review_media(
+                catalog, str(clip_id), mute_source_audio=clip["mute_source_audio"]
+            )
+            if file_sha256(review_path) != review_hash:
+                raise CatalogError(
+                    "source_changed", "The study media no longer matches its saved hash"
+                )
+            if bound and bound["review_sha256"] != review_hash:
+                raise CatalogError(
+                    "review_copy_changed",
+                    "The missing native copy cannot be reproduced byte for byte",
+                    409,
+                )
+            published = not video.exists() and _copy_review_file(review_path, video, review_hash)
+            if not published and file_sha256(video) != review_hash:
                 raise CatalogError("review_copy_changed", "The native review copy has changed", 409)
+        if muted_copy:
+            bind_native_copy(catalog, clip, video, review_hash)
         sidecar = catalog.sidecar(str(clip_id))
         annotation = video.with_suffix(".kva")
         # A native reviewer may have unsaved/newer edits; never replace their working sidecar.
@@ -449,6 +511,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         kinovea.launch(settings.kinovea_executable, video)
         return {
             "launched": True,
+            "clip_id": str(clip_id),
+            "source_sha256": clip["source_sha256"],
+            "review_sha256": review_hash,
+            "mute_source_audio": clip["mute_source_audio"],
             "message": "Review the copy in Kinovea; import its saved KVA afterward",
         }
 

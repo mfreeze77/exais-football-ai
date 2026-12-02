@@ -8,9 +8,10 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from uuid import uuid4
 
-from .frames import frame_index, verified_source
+from .frames import frame_index, probe_frame_timing, verified_source
 from .integrations.kinovea import UPSTREAM_REVISION, validate_kva
 from .models import ClipPatch
+from .playback_media import native_copy_binding
 from .service import CatalogError, encode, file_sha256, now
 from .study import token
 from .workspace import managed_path, workspace_lock
@@ -19,6 +20,29 @@ from .workspace import managed_path, workspace_lock
 class KVAReview:
     def __init__(self, catalog):
         self.catalog = catalog
+
+    def _muted_handoff(self, clip_id, stem, suffix):
+        marker = f"{clip_id}-muted"
+        if stem == marker:
+            folder = f"reviews/{clip_id}/native"
+        else:
+            match = re.fullmatch(rf"{marker}-([0-9a-f-]{{36}})-(?:left|right)", stem)
+            if not match:
+                return None
+            folder = f"reviews/comparisons/{match[1]}"
+        copy = managed_path(
+            self.catalog.settings.data_dir, f"{folder}/{stem}{suffix}", must_exist=False
+        )
+        if not copy.is_file():
+            raise CatalogError("kva_wrong_source", "The muted native working copy is missing", 409)
+        binding = native_copy_binding(self.catalog, clip_id, f"{folder}/{stem}{suffix}")
+        if (
+            not binding
+            or binding["source_sha256"] != self.catalog.get_clip(clip_id)["source_sha256"]
+            or file_sha256(copy) != binding["review_sha256"]
+        ):
+            raise CatalogError("kva_wrong_source", "The muted native working copy has changed", 409)
+        return copy, binding["review_sha256"]
 
     def _incoming(self, clip_id: str, source_confirmed: bool):
         clip, source = verified_source(self.catalog, clip_id)
@@ -81,18 +105,32 @@ class KVAReview:
         if native.is_file() and file_sha256(native) == clip["source_sha256"]:
             expected_names.add("clip")
         original = text("OriginalFilename")
-        if original not in expected_names:
+        handoff = self._muted_handoff(clip_id, original, source.suffix)
+        if not handoff and original not in expected_names:
             raise CatalogError(
                 "kva_wrong_source",
                 "KVA filename does not match this source or managed review copy",
                 409,
             )
-        if text("ByteLength") and text("ByteLength") != str(source.stat().st_size):
+        review_path, review_digest = handoff or (source, clip["source_sha256"])
+        if text("ByteLength") and text("ByteLength") != str(review_path.stat().st_size):
             raise CatalogError(
-                "kva_wrong_source", "KVA file length differs from the preserved source", 409
+                "kva_wrong_source", "KVA file length differs from the matched review media", 409
             )
         index = frame_index(self.catalog, clip_id, create=True)
         ticks = index["raw_timestamps"]
+        if handoff:
+            clock = probe_frame_timing(review_path)
+            # Stream-copy remuxes can change the container's native ticks. Match the
+            # decoded presentation order before translating ticks to original seconds.
+            a, b = clock["timestamps"], index["timestamps"]
+            if len(a) != len(b) or any(
+                abs((x - a[0]) - (y - b[0])) > 0.001 for x, y in zip(a, b, strict=True)
+            ):
+                raise CatalogError(
+                    "kva_time_ambiguous", "The native frame clock differs from the original", 422
+                )
+            ticks = clock["raw_timestamps"]
         positions = {t: i for i, t in enumerate(ticks)}
         try:
             if int(text("FirstTimeStamp")) != ticks[0]:
@@ -168,6 +206,7 @@ class KVAReview:
             "notes": keyframes,
             "sidecar_sha256": sidecar["sha256"],
             "source_sha256": clip["source_sha256"],
+            "review_media_sha256": review_digest,
             "profile": "Kinovea-2025.x-KVA-2.1-exact-native-PTS",
             "upstream_revision": UPSTREAM_REVISION,
             "unsupported_preserved": [n for n in names if n not in supported]

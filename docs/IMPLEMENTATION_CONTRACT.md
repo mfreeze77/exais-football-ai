@@ -12,7 +12,7 @@ Prefix `/api`. Errors: `{ "error": { "code": "machine_code", "message": "Human-r
 
 ### Clip object
 
-`id, title, game_id (nullable), phase (offense|defense|special_teams|other), review_status (new|review|approved|needs_work), favorite (bool), archived (bool), description, start_seconds, end_seconds, duration (selected interval), source_duration, source_sha256, original_filename, width, height, fps, has_audio, tags (string[]), player_ids (string[]), version (int), created_at, updated_at, source_url, thumbnail_url`.
+`id, title, game_id (nullable), phase (offense|defense|special_teams|other), review_status (new|review|approved|needs_work), favorite (bool), archived (bool), description, start_seconds, end_seconds, duration (selected interval), source_duration, source_sha256, original_filename, width, height, fps, has_audio, mute_source_audio, camera_metadata, tags (string[]), player_ids (string[]), version (int), created_at, updated_at, source_url, playback_url, thumbnail_url`.
 
 ### Core routes
 
@@ -20,13 +20,13 @@ Prefix `/api`. Errors: `{ "error": { "code": "machine_code", "message": "Human-r
 - `GET /stats`: `{clips, games, players, favorites, total_seconds}` (active clips).
 - `GET /games`, `POST /games {title, opponent, date, season, notes}`. Returns game (`id` plus fields). Date/season/notes default empty; title and opponent required.
 - `GET /players`, `POST /players {name, jersey, position}`. Returns player; jersey/position default empty.
-- `POST /imports` multipart `file`, optional `title`, optional `game_id`. Returns `{clip, duplicate:bool}`. Duplicate source returns its existing clip; no silent overwrite.
+- `POST /imports` accepts multipart `file` and optional `title`, `game_id` and `mute_source_audio`. It returns `{clip, duplicate:bool}`. A duplicate returns its existing clip with its saved settings.
 - `GET /clips?q=&game_id=&player_id=&tag=&phase=&review_status=&favorite=&archived=false&limit=100&offset=0`.
 - `GET /clips/{id}`. `PATCH /clips/{id}` accepts any editable Clip fields plus REQUIRED current `version`; stale edits return 409. `tags` and `player_ids` replace those lists. Immutable media fields cannot be changed. Trim must satisfy `0 <= start < end <= source_duration`.
 - `GET /clips/{id}/source`, `GET /clips/{id}/thumbnail`. Source supports byte ranges/HEAD; thumbnail is optional and may return 404 if unavailable.
 - `GET /clips/{id}/notes`, `POST /clips/{id}/notes {body, at_seconds}`. Note: `{id,clip_id,body,at_seconds,created_at}`. Timestamp is optional; otherwise must be within source duration. `DELETE /clips/{id}/notes/{note_id}` removes only that note.
 - `GET /clips/{id}/history`: revision snapshots newest first. `POST /clips/{id}/restore {version, current_version}` restores editable metadata from a previous version and creates a new revision.
-- `POST /clips/{id}/exports` body `{}`: enqueue audio-preserving accurate trim from a frozen snapshot. Returns Job.
+- `POST /clips/{id}/exports` with `{}` enqueues an accurate trim using the frozen source interval and audio preference. It returns a job.
 - `GET /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/file`. Job: `{id,clip_id,status:queued|running|complete|failed,kind,created_at,updated_at,error,download_url,clip_version}`. On restart, interrupted jobs become failed; do not pretend they completed. UI polls pending exports only.
 - `GET /tags`: `[{name,count}]`.
 - `GET /playlists`, `POST /playlists {title,description}`. `GET /playlists/{id}` returns `{id,title,description,clip_ids,clips}`. `PUT /playlists/{id}/clips {clip_ids:[...]}` saves the whole ordered list; validates IDs/duplicates. No source copies.
@@ -74,3 +74,23 @@ additive schema-2 upgrade, not full backup/restore or native/model qualification
 The UI sends `expected_clips` as a JSON array of ordered `{clip_id,version}` pairs. The server reads the playlist and its saved source intervals in one transaction with the queue insert. A changed order or revision returns HTTP 409. An empty playlist, invalid audio, or invalid mix returns HTTP 422. Uploads exceeding the limit return HTTP 413. Retrying a failed attempt uses its original snapshot.
 
 `GET /api/work?kind=playlist_highlight` lists the 100 most recent matching jobs. `GET /api/work/{id}` reports progress, failures and the completed artifact's `result.download_url`. The adjacent artifact manifest records the ordered source clip IDs, hashes, revisions, source-relative in/out points, output intervals and audio mix. Input music and voice recordings are local, hash-checked artifacts. Each finished MP4 has an output checksum and passes a full decode before download.
+
+## Camera ZIP imports (EFA-050)
+
+`POST /api/imports/zip` accepts multipart `file` and optional `game_id`, `mute_source_audio` (default false) and `progress_id` (UUID). A processed archive returns HTTP 201 with counts `imported`, `duplicates`, `ignored`, `failed` and an ordered `items` list. Each member has a relative `path` and a `status` of `imported`, `duplicate`, `ignored` or `failed`. Imported and duplicate entries include a clip ID. Failed entries include an error code and message. Individual media failures permit earlier and later successful imports. The standard video import and hash-deduplication rules apply to every supported member.
+
+The archive must be a single unencrypted ZIP with stored or Deflate-compressed entries. The archive and each expanded member are limited to the configured maximum upload size. Aggregate expanded size is limited to the smaller of four times that limit and 8 GiB, with at most 512 entries. Structural validation precedes ingestion. Hidden metadata files and unsupported extensions are ignored. `GET /api/imports/zip/{progress_id}/progress` returns `active`, plus `completed`, `total` and the current relative `path` while indexing. The POST response contains the final report.
+
+## Embedded camera tags (EFA-051)
+
+Clip responses include a read-only `camera_metadata` object backed by the source asset. Missing data yields an empty object or an omitted field. `location` contains decimal `latitude` and `longitude` plus optional `altitude_m`. `recorded_at` contains the ISO `value`, `precision` (`date` or `datetime`), `timezone` (`offset` or `unknown`) and `kind` (`recording` or `creation`). Each field identifies its `source_tag` and `source_scope` (`container` or `video_stream`). A separately supplied EXIF offset also identifies its `timezone_source_tag`. A camera recording tag takes precedence over a media creation tag. A source clock without a zone stays local and unspecified.
+
+Ingestion reads recognized tags from the original using bounded ffprobe output. `POST /api/clips/{id}/camera-metadata` with `{}` rereads an existing original and returns the refreshed clip. The operation verifies its source SHA-256 before and after probing. A mismatch returns HTTP 409 with `source_changed`. The result is shared by every cut of that asset. Human review fields and revision numbers retain their values.
+
+## Saved original-audio preference (EFA-052)
+
+`mute_source_audio` is a boolean clip field with a default of false, including for legacy clip and job records. Single-video and ZIP imports accept the same optional multipart field for new clips. `PATCH /api/clips/{id}` and the film-study batch preview/apply/undo workflow support versioned updates. Alternative cuts inherit the initial value and can be changed independently. The source asset’s `has_audio` describes its actual streams.
+
+`GET` and `HEAD /api/clips/{id}/playback` serve study media for the saved audio choice, with byte-range support. `/api/clips/{id}/source` continues to serve the original. Muted native handoffs use distinct working copies and source-relative timing. Trim exports, packaged videos and overlays omit source audio when the frozen cut is muted. Playlist highlights retain their continuous stereo mix, supplying silence for the game sound on each muted segment. Music and narration retain their own mix settings.
+
+Muted study and native working copies preserve the original clock, duration and frame positions. When removing the original audio would shift a delayed first picture or shorten the file after the last picture, the working copy uses a generated silence track. Verification checks decoded silence and the visible-frame timestamps. New full-cut exports retain the final frames of delayed camera video. A change to the saved settings applies to subsequent exports.

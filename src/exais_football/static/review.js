@@ -1,9 +1,9 @@
-import { api, upload, localURL } from "./api.js";
+import { api, upload, localURL, playbackURL } from "./api.js";
 import { $, $$, el, button, icon, iconButton, duration, friendly, dateLabel, fillSelect, toast, choose, isEditing } from "./ui.js";
 
 import { parseTags, formatTags } from "./tag-input.js";
 
-const editableIds = ["edit-title", "edit-game", "edit-phase", "edit-status", "edit-tags", "edit-description", "edit-favorite", "edit-archived", "trim-start", "trim-end"];
+const editableIds = ["edit-title", "edit-game", "edit-phase", "edit-status", "edit-tags", "edit-description", "edit-favorite", "edit-mute-source", "edit-archived", "trim-start", "trim-end"];
 
 export class ReviewController {
   constructor({ catalog, onSaved, onExport }) {
@@ -42,6 +42,7 @@ export class ReviewController {
     $("#export-clip").addEventListener("click", () => this.export());
     $("#clip-details-form").addEventListener("submit", event => { event.preventDefault(); this.saveAll(); });
     editableIds.forEach(id => $(`#${id}`).addEventListener("input", () => this.updateDraftState()));
+    $("#edit-mute-source").addEventListener("change", event => { this.video.muted = event.target.checked; });
     $("#edit-players").addEventListener("change", () => this.updateDraftState());
     $("#note-body").addEventListener("input", () => this.updateDraftState());
     $("#note-form").addEventListener("submit", event => { event.preventDefault(); this.addNote(); });
@@ -110,6 +111,7 @@ export class ReviewController {
     $("#import-analysis").addEventListener("click", () => $("#analysis-file").click());
     $("#analysis-file").addEventListener("change", event => this.importAnalysis(event.target));
     $("#load-history").addEventListener("click", () => this.loadHistory());
+    $("#read-camera-metadata").addEventListener("click", () => this.readCameraMetadata());
     this.dialog.addEventListener("keydown", event => this.keyboard(event));
   }
 
@@ -175,6 +177,7 @@ export class ReviewController {
     this.validateTagInput();
     $("#edit-description").value = clip.description || "";
     $("#edit-favorite").checked = clip.favorite;
+    $("#edit-mute-source").checked = clip.mute_source_audio;
     $("#edit-archived").checked = clip.archived;
     $("#trim-start").value = String(clip.start_seconds);
     $("#trim-end").value = String(clip.end_seconds);
@@ -196,7 +199,8 @@ export class ReviewController {
     $("#history-list").replaceChildren();
     $("#analysis-list").replaceChildren();
     $("#video-error").hidden = true;
-    this.video.src = localURL(clip.source_url) || `/api/clips/${encodeURIComponent(clip.id)}/source`;
+    this.video.muted = Boolean(clip.mute_source_audio);
+    this.video.src = playbackURL(clip);
     this.video.load();
     this.baseline = JSON.stringify(this.draft());
     this.renderNotes();
@@ -210,6 +214,8 @@ export class ReviewController {
       ["Imported", dateLabel(clip.created_at)],
       ["Source SHA-256", clip.source_sha256],
     ].forEach(([label, value]) => details.append(el("dt", "", label), el("dd", "", String(value ?? "—"))));
+    this.renderCameraMetadata();
+    $("#camera-metadata-status").textContent = "";
     this.updateSession();
     if (!$("#advanced-panel").hidden) this.loadAdvanced();
   }
@@ -217,6 +223,49 @@ export class ReviewController {
   validateTagInput() {
     try { parseTags($("#edit-tags").value); $("#edit-tags").setCustomValidity(""); }
     catch (error) { $("#edit-tags").setCustomValidity(error.message); }
+  }
+
+  renderCameraMetadata() {
+    const { location, recorded_at: stamp } = this.clip.camera_metadata || {};
+    const details = $("#camera-detail-list");
+    details.replaceChildren();
+    const add = (label, value, field) => {
+      const text = el("dd", "", value);
+      if (field) {
+        const scope = field.source_scope === "video_stream" ? "video stream" : "container";
+        text.append(el("small", "field-help", ` · ${scope} tag ${field.source_tag}`));
+      }
+      details.append(el("dt", "", label), text);
+    };
+    const altitude = location?.altitude_m == null ? "" : ` · altitude ${location.altitude_m} m`;
+    add("GPS coordinates", location ? `${location.latitude}, ${location.longitude}${altitude}` : "Unavailable", location);
+    const dateLabel = stamp?.kind === "creation" ? "Media creation" : "Camera recording";
+    const precision = stamp?.precision === "date" ? "date" : "date and time";
+    const zone = stamp?.precision === "datetime" && stamp.timezone === "unknown" ? " (time zone unknown)" : "";
+    add(`${dateLabel} ${precision}`, stamp ? `${stamp.value}${zone}` : "Unavailable", stamp);
+    $("#read-camera-metadata").disabled = this.cameraReadToken === this.token;
+  }
+
+  async readCameraMetadata() {
+    if (!this.clip || this.cameraReadToken === this.token) return;
+    const token = this.token;
+    this.cameraReadToken = token;
+    const button = $("#read-camera-metadata");
+    const status = $("#camera-metadata-status");
+    button.disabled = true;
+    status.textContent = "Reading the original file…";
+    try {
+      const saved = await api(`/clips/${encodeURIComponent(this.clip.id)}/camera-metadata`, { method: "POST", body: {} });
+      if (this.token !== token || !this.dialog.open) return;
+      this.clip.camera_metadata = saved.camera_metadata;
+      this.renderCameraMetadata();
+      status.textContent = Object.keys(saved.camera_metadata || {}).length ? "Camera metadata read from the original." : "The original has no supported GPS or date tags.";
+    } catch (error) {
+      if (this.token === token && this.dialog.open) status.textContent = error.message;
+    } finally {
+      if (this.cameraReadToken === token) this.cameraReadToken = null;
+      if (this.token === token) button.disabled = false;
+    }
   }
 
   draftTags() {
@@ -263,6 +312,7 @@ export class ReviewController {
       tags: this.draftTags(),
       player_ids: $$('#edit-players input:checked').map(input => input.value).sort(),
       favorite: $("#edit-favorite").checked,
+      mute_source_audio: $("#edit-mute-source").checked,
       archived: $("#edit-archived").checked,
       start_seconds: Number($("#trim-start").value),
       end_seconds: Number($("#trim-end").value),
@@ -313,6 +363,15 @@ export class ReviewController {
     try {
       const saved = await api(`/clips/${encodeURIComponent(id)}`, { method: "PATCH", body: { ...draft, version: this.clip.version } });
       if (token !== this.token) return false;
+      if (this.clip.mute_source_audio !== saved.mute_source_audio) {
+        const position = this.video.currentTime;
+        this.video.pause();
+        this.video.muted = saved.mute_source_audio;
+        this.video.src = playbackURL(saved);
+        this.video.addEventListener("loadedmetadata", () => {
+          if (this.token === token) this.video.currentTime = Math.min(position, this.video.duration);
+        }, { once: true });
+      }
       this.clip = saved;
       this.baseline = baselineAfterSave;
       if (JSON.stringify(this.draft().tags) === JSON.stringify(draft.tags)) {

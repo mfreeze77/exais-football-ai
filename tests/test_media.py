@@ -82,7 +82,14 @@ def digest(path: Path) -> str:
 
 def test_probe_real_video_and_capabilities(film):
     probe = media.probe_video(film)
-    assert probe == {"duration": 2.0, "width": 160, "height": 90, "fps": 25.0, "has_audio": True}
+    assert probe == {
+        "duration": 2.0,
+        "width": 160,
+        "height": 90,
+        "fps": 25.0,
+        "has_audio": True,
+        "camera_metadata": {},
+    }
     states = media.media_capabilities()
     assert states["ffmpeg"]["available"] and states["ffprobe"]["available"]
     assert states["ffmpeg"]["verification"] == "executable_only"

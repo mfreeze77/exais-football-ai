@@ -2,7 +2,7 @@
   "$schema": "./catalog.schema.json",
   "schema_version": "1.0",
   "repository": "mfreeze77/exais-football-ai",
-  "updated_at": "2026-10-13",
+  "updated_at": "2026-12-02",
   "milestones": [
     {
       "id": "M1",
@@ -2238,6 +2238,129 @@
         "url": "https://github.com/mfreeze77/exais-football-ai/issues/52"
       },
       "body_path": "docs/tickets/EFA-049.md"
+    },
+    {
+      "id": "EFA-050",
+      "title": "Import ZIP archives directly into the local film library",
+      "milestone": "M2",
+      "priority": "P1",
+      "status": "implemented",
+      "area": "imports",
+      "outcome": "Load nested camera clips in one step and see the outcome for each file.",
+      "scope": [
+        "Accept a local camera ZIP alongside individual videos through the normal library import dialog.",
+        "Validate the archive and feed supported files through the existing source hashing, deduplication and media probe."
+      ],
+      "non_goals": [
+        "Restoring full-library backups and importing portable study packages use their own workflows."
+      ],
+      "acceptance_checks": [
+        "A nested supported video enters the library with its original bytes, filename and explicit game assignment.",
+        "A repeat import reports duplicates and retains each existing clip’s saved settings.",
+        "The report identifies imported, duplicate, ignored and failed entries by relative path, including media failures in a mixed batch.",
+        "Archive limits and structural checks reject unsafe or ambiguous members before importing any video.",
+        "The browser accepts drag-and-drop or file selection, reports progress and lets the owner inspect individual results."
+      ],
+      "dependencies": [
+        "EFA-003",
+        "EFA-014"
+      ],
+      "risks": [
+        "Archive structure is checked up front. A later per-file media or storage error permits partial success."
+      ],
+      "source_refs": [],
+      "evidence": [
+        "Code revision `9b18acb` passed 264 Python tests in Linux Docker with Python 3.12.13 and FFmpeg 7.1.5. The isolated wheel and installed Docker workflow passed, backup verification succeeded, and the live app reported a healthy schema-4 catalog.",
+        "Firefox exercised nested camera ZIP import, per-file outcomes and muted import defaults. The browser film-room and backlog workflows passed with generated footage. Owner footage was unrun."
+      ],
+      "github_issue": {
+        "number": 54,
+        "url": "https://github.com/mfreeze77/exais-football-ai/issues/54"
+      },
+      "body_path": "docs/tickets/EFA-050.md"
+    },
+    {
+      "id": "EFA-051",
+      "title": "Capture embedded recording time and GPS from source videos",
+      "milestone": "M2",
+      "priority": "P1",
+      "status": "implemented",
+      "area": "media",
+      "outcome": "See where and when the camera recorded a play, with the original tag and clock information available for review.",
+      "scope": [
+        "Read supported GPS and time tags on import and store them on the shared original asset.",
+        "Offer an explicit hash-checked reread of existing originals in clip source details."
+      ],
+      "non_goals": [
+        "Place-name lookup and camera data inferred from filenames or the filesystem are outside this ticket."
+      ],
+      "acceptance_checks": [
+        "A generated QuickTime video exposes its embedded latitude, longitude, optional altitude and camera recording timestamp.",
+        "Recorded times retain their stated offset or unknown time zone, and a general media creation timestamp is labeled as such.",
+        "Missing or malformed supported tags leave the corresponding metadata fields empty and permit ordinary media import.",
+        "Re-reading an existing original updates alternate cuts that share its asset without creating a coaching revision or altering source bytes.",
+        "The source details panel displays camera values and preserves the current clip draft while reading the tags again."
+      ],
+      "dependencies": [
+        "EFA-002",
+        "EFA-003",
+        "EFA-014"
+      ],
+      "risks": [
+        "Cameras, exports and messaging apps vary in which embedded tags they retain."
+      ],
+      "source_refs": [],
+      "evidence": [
+        "Code revision `9b18acb` passed 264 Python tests in Linux Docker with Python 3.12.13 and FFmpeg 7.1.5. The isolated wheel and installed Docker workflow passed, backup verification succeeded, and the live app reported a healthy schema-4 catalog.",
+        "A generated QuickTime clip carried real GPS and recording tags with an offset. API checks covered missing and malformed values, shared-original rereads and hash rejection. Firefox displayed the camera tags and reread them while retaining a draft. Owner footage was unrun."
+      ],
+      "github_issue": {
+        "number": 55,
+        "url": "https://github.com/mfreeze77/exais-football-ai/issues/55"
+      },
+      "body_path": "docs/tickets/EFA-051.md"
+    },
+    {
+      "id": "EFA-052",
+      "title": "Persist original-audio mute per clip and batch throughout study and exports",
+      "milestone": "M2",
+      "priority": "P1",
+      "status": "implemented",
+      "area": "media",
+      "outcome": "Silence selected clips’ original sound during study and export while keeping the camera originals for future use.",
+      "scope": [
+        "Store a versioned audio preference per cut, with reversible batch updates and an import default.",
+        "Apply the saved choice to study playback, output media and native handoffs, including mixed playlists."
+      ],
+      "non_goals": [
+        "Filtering voices out of ambient sound and changing the stored original media are outside this ticket."
+      ],
+      "acceptance_checks": [
+        "New clips can start muted, existing and duplicate clips keep their saved preference, and alternate cuts can be edited independently.",
+        "Saving or batch-changing the audio choice supports the existing version, history and undo rules.",
+        "Review and study players honor muted cuts, and a native handoff uses a source-bound working copy with matching sidecar timing.",
+        "Trim exports, packaged video and overlays follow the frozen clip audio preference while original media retains its audio.",
+        "A playlist highlight suppresses game sound only for muted cuts and retains independently selected music and narration."
+      ],
+      "dependencies": [
+        "EFA-004",
+        "EFA-011",
+        "EFA-018",
+        "EFA-049"
+      ],
+      "risks": [
+        "Rendered derivatives follow their frozen settings. Decoding and native handoff capabilities depend on the installed FFmpeg and native tools."
+      ],
+      "source_refs": [],
+      "evidence": [
+        "Code revision `9b18acb` passed 264 Python tests in Linux Docker with Python 3.12.13 and FFmpeg 7.1.5. The isolated wheel and installed Docker workflow passed, backup verification succeeded, and the live app reported a healthy schema-4 catalog.",
+        "Firefox exercised saved clip mute, batch mute and unmute, and playlist sound mixing. Real media checks qualified silent working copies at camera timing offsets on FFmpeg 6.1 and 7.1, including delayed pictures and preserved final frames. Owner footage, live native Windows Kinovea and a physical microphone were unrun."
+      ],
+      "github_issue": {
+        "number": 56,
+        "url": "https://github.com/mfreeze77/exais-football-ai/issues/56"
+      },
+      "body_path": "docs/tickets/EFA-052.md"
     }
   ]
 }

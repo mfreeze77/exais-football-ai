@@ -1,6 +1,6 @@
 # Implementation tickets
 
-The backlog covers **49 implementation tickets and 260 acceptance checks** for a personal American-football film library. It includes importing, trimming, labeling, study, playlist highlights, external Kinovea review and optional football-cv analysis.
+The backlog covers **52 implementation tickets and 275 acceptance checks** for a personal American-football film library. It includes camera imports, trimming, labeling, study, playlist highlights, external Kinovea review and optional football-cv analysis.
 
 The [catalog](catalog.json) is the machine-readable status and GitHub issue mapping source. Each linked ticket is its reviewable implementation body. The [roadmap](../ROADMAP.md) explains ordering, and [IMPLEMENTATION_CONTRACT.md](../IMPLEMENTATION_CONTRACT.md) governs the first implementation. A ticket ID is stable even if the GitHub issue number differs.
 
@@ -23,7 +23,7 @@ Keep `status`, `evidence`, and `github_issue` aligned in the catalog and Markdow
 | Milestone | Tickets | Objective |
 | --- | --- | --- |
 | M1 | EFA-001–016 | Working local library, immutable originals, trim/labels/notes/search/playlists/export, integration adapters, qualification, and installable package. |
-| M2 | EFA-017–028, EFA-049 | Faster review, richer catalog operations, comparisons/annotations, versioned Kinovea reconciliation, and playlist highlight exports. |
+| M2 | EFA-017–028, EFA-049–052 | Faster review, richer catalog operations, comparisons/annotations, versioned Kinovea reconciliation, playlist highlights, camera imports and clip audio choices. |
 | M3 | EFA-029–039 | Reproducible external CV, reviewed calibration, tracked artifacts, audio-preserving overlays, correction/identity decisions, and measured quality. |
 | M4 | EFA-040–048 | Desktop convenience, backup/restore, portable data, migration/storage hardening, scale, and release qualification. |
 
@@ -84,6 +84,9 @@ Current statuses and issue links live in each ticket body and the catalog so thi
 | [EFA-047](EFA-047.md) | Maintain dependency provenance and upstream upgrade gates | M4 | P1 | EFA-016, EFA-029 |
 | [EFA-048](EFA-048.md) | Run a complete owner-workflow release qualification | M4 | P1 | EFA-021, EFA-022, EFA-023, EFA-025, EFA-027, EFA-034, EFA-035, EFA-036, EFA-037, EFA-040, EFA-041, EFA-042, EFA-043, EFA-044, EFA-045, EFA-046, EFA-047 |
 | [EFA-049](EFA-049.md) | Export playlists as highlight MP4s with music and coaching narration | M2 | P1 | EFA-010, EFA-011, EFA-014 |
+| [EFA-050](EFA-050.md) | Import ZIP archives directly into the local film library | M2 | P1 | EFA-003, EFA-014 |
+| [EFA-051](EFA-051.md) | Capture embedded recording time and GPS from source videos | M2 | P1 | EFA-002, EFA-003, EFA-014 |
+| [EFA-052](EFA-052.md) | Persist original-audio mute per clip and batch throughout study and exports | M2 | P1 | EFA-004, EFA-011, EFA-018, EFA-049 |
 
 ## Schemas and validation
 

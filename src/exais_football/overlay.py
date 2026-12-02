@@ -7,7 +7,13 @@ from uuid import uuid4
 
 from .cv_store import CVStore
 from .frames import verified_source
-from .media import _local_input_options, _parse_probe, _probe_document, _verify_export
+from .media import (
+    _cut_video_options,
+    _local_input_options,
+    _parse_probe,
+    _probe_document,
+    _verify_export,
+)
 from .service import CatalogError, now
 from .workspace import register_artifact, run_bounded, workspace_lock
 
@@ -79,7 +85,7 @@ def freeze_overlay(catalog, run_id, body):
                 "version_conflict", "Decisions changed while preparing the export", 409
             )
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "run_id": run_id,
         "clip": clip,
         "projection": view,
@@ -164,6 +170,7 @@ def make_ass(snapshot):
 
 def render_overlay(catalog, snapshot, cancel, stage):
     clip = snapshot["clip"]
+    mute_source_audio = clip.get("mute_source_audio", False)
     current, source = verified_source(catalog, clip["id"])
     if current["source_sha256"] != clip["source_sha256"]:
         raise CatalogError("source_mismatch", "The frozen original source changed", 409)
@@ -178,7 +185,8 @@ def render_overlay(catalog, snapshot, cancel, stage):
         (root / "labels.ass").write_text(script, encoding="utf-8")
         temporary = root / "overlay.mp4"
         duration = snapshot["end_seconds"] - snapshot["start_seconds"]
-        stage("rendering_audio_preserving_overlay")
+        source_info = _parse_probe(_probe_document(source))
+        stage("rendering_overlay")
         run_bounded(
             [
                 tool,
@@ -197,11 +205,15 @@ def render_overlay(catalog, snapshot, cancel, stage):
                 "-t",
                 str(duration),
                 "-map",
-                "0:v:0",
-                "-map",
-                "0:a?",
-                "-vf",
-                "subtitles=labels.ass,pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                f"0:{source_info['video_index']}",
+                *(["-an"] if mute_source_audio else ["-map", "0:a?"]),
+                *_cut_video_options(
+                    source_info,
+                    snapshot["start_seconds"],
+                    snapshot["end_seconds"],
+                    "subtitles=labels.ass,pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                    vfr=True,
+                ),
                 "-c:v",
                 "libx264",
                 "-preset",
@@ -210,8 +222,6 @@ def render_overlay(catalog, snapshot, cancel, stage):
                 "20",
                 "-pix_fmt",
                 "yuv420p",
-                "-fps_mode",
-                "vfr",
                 "-threads",
                 "2",
                 "-c:a",
@@ -232,8 +242,7 @@ def render_overlay(catalog, snapshot, cancel, stage):
             quota_dir=root,
         )
         stage("verifying_overlay_audio_and_timeline")
-        source_info = _parse_probe(_probe_document(source))
-        verification = _verify_export(temporary, source_info, duration)
+        verification = _verify_export(temporary, source_info, duration, mute_source_audio)
         verified_source(catalog, clip["id"])
         destination = catalog.settings.path(f"artifacts/{uuid4()}.mp4")
         with workspace_lock(catalog):
@@ -245,9 +254,12 @@ def render_overlay(catalog, snapshot, cancel, stage):
                     clip["id"],
                     destination,
                     {
+                        "schema_version": snapshot.get("schema_version", 1),
                         "run_id": snapshot["run_id"],
                         "source_sha256": clip["source_sha256"],
                         "clip_id": clip["id"],
+                        "clip_version": clip["version"],
+                        "mute_source_audio": mute_source_audio,
                         "source_asset_id": clip["source_asset_id"],
                         "start_seconds": snapshot["start_seconds"],
                         "end_seconds": snapshot["end_seconds"],

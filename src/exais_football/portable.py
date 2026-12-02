@@ -99,7 +99,7 @@ def freeze_selection(
                 }
             )
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "created_at": now(),
         "include_media": include_media,
         "include_sidecars": include_sidecars,
@@ -118,7 +118,7 @@ def create_package(catalog, snapshot: dict, cancel=None) -> dict:
     with workspace_lock(catalog):
         try:
             public = {
-                "schema_version": 1,
+                "schema_version": snapshot["schema_version"],
                 "created_at": snapshot["created_at"],
                 "games": snapshot["games"],
                 "players": snapshot["players"],
@@ -154,7 +154,11 @@ def create_package(catalog, snapshot: dict, cancel=None) -> dict:
                         )
                     rendered = root / (clip["id"] + ".mp4")
                     result = export_trim(
-                        source, rendered, clip["start_seconds"], clip["end_seconds"]
+                        source,
+                        rendered,
+                        clip["start_seconds"],
+                        clip["end_seconds"],
+                        clip.get("mute_source_audio", False),
                     )
                     if result["source_sha256"] != clip["source_sha256"]:
                         raise CatalogError(
@@ -183,6 +187,7 @@ def create_package(catalog, snapshot: dict, cancel=None) -> dict:
                     "tags_json",
                     "players_json",
                     "notes_json",
+                    "mute_source_audio",
                 ]
             )
             for index, item in enumerate(snapshot["clips"]):
@@ -201,6 +206,7 @@ def create_package(catalog, snapshot: dict, cancel=None) -> dict:
                         json.dumps(c["tags"], ensure_ascii=False),
                         json.dumps(c["player_ids"]),
                         json.dumps(item["notes"], ensure_ascii=False),
+                        c.get("mute_source_audio", False),
                     ]
                 )
             csv_path = root / "clips.csv"

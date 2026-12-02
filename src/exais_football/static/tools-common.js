@@ -1,4 +1,4 @@
-import { api, localURL } from './api.js';
+import { api, localURL, playbackURL } from './api.js';
 import { el, button, choose } from './ui.js';
 
 export function input(label, id, value = '', type = 'text') {
@@ -43,7 +43,7 @@ export function table(headers, rows) {
 export function clamp(t, lo, hi) { return Math.max(lo, Math.min(hi, Number(t) || 0)); }
 export function media(clip, id) {
   const video = el('video', 'tools-video'); video.id = id; video.controls = true; video.playsInline = true;
-  video.preload = 'metadata'; video.src = localURL(clip.source_url);
+  video.preload = 'metadata'; video.src = playbackURL(clip);
   video.addEventListener('loadedmetadata', () => { video.currentTime = clip.start_seconds; }, { once: true });
   return video;
 }

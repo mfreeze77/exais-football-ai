@@ -106,6 +106,10 @@ export class StudyTools {
     const phase = select('Phase','study-bulk-phase',['unchanged','offense','defense','special_teams','other'],'unchanged');
     const status = select('Review status','study-bulk-status',['unchanged','new','review','approved','needs_work'],'unchanged');
     const favorite = select('Favorite','study-bulk-favorite',['unchanged','yes','no'],'unchanged');
+    const mute = select('Original audio','batch-mute-source',[
+      {value:'unchanged',label:'Do not change'}, {value:'yes',label:'Mute original audio'},
+      {value:'no',label:'Use original audio'}
+    ],'unchanged');
     const archive = select('Archive','study-bulk-archive',['unchanged','yes','no'],'unchanged');
     const game = select('Game','study-bulk-game',[{value:'unchanged',label:'Do not change'}, {value:'none',label:'Clear game'},
       ...this.catalog().games.map(g=>({value:g.id,label:g.title}))],'unchanged');
@@ -116,7 +120,7 @@ export class StudyTools {
       const changes={}; if(mode.control.value!=='unchanged') changes.tags={mode:mode.control.value,values:parseTags(tags.control.value)};
       if(phase.control.value!=='unchanged') changes.phase=phase.control.value;
       if(status.control.value!=='unchanged') changes.review_status=status.control.value;
-      for(const [field,control] of [['favorite',favorite.control],['archived',archive.control]]) if(control.value!=='unchanged') changes[field]=control.value==='yes';
+      for(const [field,control] of [['favorite',favorite.control],['archived',archive.control],['mute_source_audio',mute.control]]) if(control.value!=='unchanged') changes[field]=control.value==='yes';
       if(game.control.value!=='unchanged') changes.game_id=game.control.value==='none'?null:game.control.value;
       if(changePlayers.control.checked) changes.player_ids=[...players.control.selectedOptions].map(o=>o.value);
       if(!this.selected.size) throw new Error('Select one or more clips first.');
@@ -125,7 +129,7 @@ export class StudyTools {
     };
     bulk.addEventListener('input',()=>preview.replaceChildren(el('p','muted','Build a new preview after changing the form.')));
     bulk.addEventListener('change',()=>preview.replaceChildren(el('p','muted','Build a new preview after changing the form.')));
-    bulk.append(row(mode.wrapper,tags.wrapper),row(phase.wrapper,status.wrapper,game.wrapper),row(favorite.wrapper,archive.wrapper),changePlayers.wrapper,players.wrapper,
+    bulk.append(row(mode.wrapper,tags.wrapper),row(phase.wrapper,status.wrapper,game.wrapper),row(favorite.wrapper,archive.wrapper,mute.wrapper),changePlayers.wrapper,players.wrapper,
       action(this,'Preview selected edits',async()=>{
         const proposed=body(); const plan=await post('/study/batches/preview',proposed);
         preview.replaceChildren(table(['Clip','Before','After'],plan.clips.map(c=>[c.title??c.clip_id,JSON.stringify(c.before),JSON.stringify(c.after)])));
