@@ -2367,7 +2367,7 @@
       "title": "Identify nearby football fields and show a map for GPS-tagged clips",
       "milestone": "M2",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "implemented",
       "area": "media",
       "outcome": "Recognize a likely football field while browsing film and check the camera position and field name during clip review.",
       "scope": [
@@ -2393,7 +2393,11 @@
         "A camera may be outside the field or near multiple pitches. Public maps may omit facilities or use an outdated name."
       ],
       "source_refs": [],
-      "evidence": [],
+      "evidence": [
+        "Code revision `b78cbda` passed 294 Python tests in Linux Docker on Python 3.12 with real FFmpeg workflows. Ruff, formatting, source and wheel builds, isolated wheel installation, and both Firefox film-room workflows passed.",
+        "API coverage includes matching, ambiguity, missing GPS, repeatable field registration, schema-4 migration and restoration of the field directory from a full backup. A live OpenStreetMap request exercised the explicit nearby lookup for a public test venue.",
+        "On the running owner library, eight of nine clips matched entries in the local directory. One clip had no GPS. Browsing the clips made no external requests. Coverage depends on the field directory and public map data."
+      ],
       "github_issue": {
         "number": 58,
         "url": "https://github.com/mfreeze77/exais-football-ai/issues/58"
