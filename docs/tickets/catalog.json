@@ -2202,7 +2202,7 @@
       "title": "Export playlists as highlight MP4s with music and coaching narration",
       "milestone": "M2",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "implemented",
       "area": "media",
       "outcome": "Make a single shareable highlight from the owner's saved plays and optional coaching audio.",
       "scope": [
@@ -2228,7 +2228,11 @@
         "Browser microphone permission and hardware availability affect recording. Media support depends on the installed FFmpeg build."
       ],
       "source_refs": [],
-      "evidence": [],
+      "evidence": [
+        "`832c8de` passed the locked Python 3.12 suite in Linux Docker with FFmpeg 7.1.5 (233 tests), Ruff lint and formatting. Media checks decode the picture and audio across cuts, including silence, source trim boundaries, looping music and offset narration.",
+        "Firefox with Playwright 1.62.1 exported and downloaded a two-cut highlight with source sound, an MP3 music track and timed WAV narration. A second download used Firefox MediaRecorder Opus/WebM from a simulated microphone and verified silence before the offset and voice afterward.",
+        "The package built as a source distribution and wheel. An isolated wheel installation served the UI assets. Recovery tests cover retries, interrupted publication, source and soundtrack hashes, and retained audio. Physical microphone hardware and representative owner footage were unrun."
+      ],
       "github_issue": {
         "number": 52,
         "url": "https://github.com/mfreeze77/exais-football-ai/issues/52"
