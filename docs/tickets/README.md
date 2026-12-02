@@ -1,6 +1,6 @@
 # Implementation tickets
 
-This backlog translates the agreed personal film workflow into **48 distinct implementation tickets and 255 concrete acceptance checks**. The scope starts with existing American-football clips and covers tightening, labeling, organization, future watching, external Kinovea review, and optional football-cv analysis. It does not assume a hosted service or a commercial multi-tenant product.
+The backlog covers **49 implementation tickets and 260 acceptance checks** for a personal American-football film library. It includes importing, trimming, labeling, study, playlist highlights, external Kinovea review and optional football-cv analysis.
 
 The [catalog](catalog.json) is the machine-readable status and GitHub issue mapping source. Each linked ticket is its reviewable implementation body. The [roadmap](../ROADMAP.md) explains ordering, and [IMPLEMENTATION_CONTRACT.md](../IMPLEMENTATION_CONTRACT.md) governs the first implementation. A ticket ID is stable even if the GitHub issue number differs.
 
@@ -23,7 +23,7 @@ Keep `status`, `evidence`, and `github_issue` aligned in the catalog and Markdow
 | Milestone | Tickets | Objective |
 | --- | --- | --- |
 | M1 | EFA-001–016 | Working local library, immutable originals, trim/labels/notes/search/playlists/export, integration adapters, qualification, and installable package. |
-| M2 | EFA-017–028 | Faster review, richer catalog operations, comparisons/annotations, and versioned Kinovea reconciliation. |
+| M2 | EFA-017–028, EFA-049 | Faster review, richer catalog operations, comparisons/annotations, versioned Kinovea reconciliation, and playlist highlight exports. |
 | M3 | EFA-029–039 | Reproducible external CV, reviewed calibration, tracked artifacts, audio-preserving overlays, correction/identity decisions, and measured quality. |
 | M4 | EFA-040–048 | Desktop convenience, backup/restore, portable data, migration/storage hardening, scale, and release qualification. |
 
@@ -83,6 +83,7 @@ Current statuses and issue links live in each ticket body and the catalog so thi
 | [EFA-046](EFA-046.md) | Qualify larger libraries and a representative media matrix | M4 | P1 | EFA-007, EFA-011, EFA-014, EFA-020, EFA-044 |
 | [EFA-047](EFA-047.md) | Maintain dependency provenance and upstream upgrade gates | M4 | P1 | EFA-016, EFA-029 |
 | [EFA-048](EFA-048.md) | Run a complete owner-workflow release qualification | M4 | P1 | EFA-021, EFA-022, EFA-023, EFA-025, EFA-027, EFA-034, EFA-035, EFA-036, EFA-037, EFA-040, EFA-041, EFA-042, EFA-043, EFA-044, EFA-045, EFA-046, EFA-047 |
+| [EFA-049](EFA-049.md) | Export playlists as highlight MP4s with music and coaching narration | M2 | P1 | EFA-010, EFA-011, EFA-014 |
 
 ## Schemas and validation
 

@@ -51,7 +51,7 @@
         <input id="import-files" type="file" accept="video/*,.mkv,.avi,.m4v,.mts,.m2ts" multiple hidden>
         <section id="upload-panel" class="upload-panel panel" aria-label="Import progress" hidden><div class="section-heading"><div><h2>Importing clips</h2><p id="upload-summary" class="muted"></p></div><button id="dismiss-uploads" class="icon-button" title="Dismiss completed imports" aria-label="Dismiss completed imports"><span data-icon="close"></span></button></div><div id="upload-list" class="upload-list"></div></section>
         <section class="library-section" aria-label="Clips">
-          <div class="library-section-header"><h2 id="collection-heading">All clips <span id="result-count" class="count-badge">0</span></h2><div class="collection-actions"><button id="play-playlist" class="button button-secondary button-small" hidden><span data-icon="play"></span>Start session</button><button id="add-to-playlist" class="button button-secondary button-small" hidden><span data-icon="plus"></span>Add clips</button><button id="refresh-library" class="icon-button" title="Refresh library" aria-label="Refresh library"><span data-icon="refresh"></span></button></div></div>
+          <div class="library-section-header"><h2 id="collection-heading">All clips <span id="result-count" class="count-badge">0</span></h2><div class="collection-actions"><button id="play-playlist" class="button button-secondary button-small" hidden><span data-icon="play"></span>Start session</button><button id="export-playlist" class="button button-secondary button-small" hidden><span data-icon="download"></span>Export playlist</button><button id="add-to-playlist" class="button button-secondary button-small" hidden><span data-icon="plus"></span>Add clips</button><button id="refresh-library" class="icon-button" title="Refresh library" aria-label="Refresh library"><span data-icon="refresh"></span></button></div></div>
           <div id="filter-bar" class="filter-bar">
             <label class="search-field"><span class="visually-hidden">Search clips</span><span data-icon="search"></span><input id="clip-search" type="search" placeholder="Search titles, notes, or tags…" autocomplete="off"><kbd>/</kbd></label>
             <label class="filter-field"><span class="visually-hidden">Filter by game</span><select id="filter-game"><option value="">All games</option></select></label>
@@ -107,7 +107,40 @@
   <dialog id="manage-dialog" class="standard-dialog" aria-labelledby="manage-title"><div class="dialog-heading"><div><p class="eyebrow">YOUR CATALOG</p><h2 id="manage-title">Games & players</h2></div><button class="icon-button" data-close="manage-dialog" aria-label="Close games and players"><span data-icon="close"></span></button></div><div class="manage-layout"><section><h3>Games</h3><form id="game-form" class="form-stack"><label>Game title<input name="title" required maxlength="240" placeholder="Week 4 · Home game"></label><label>Opponent<input name="opponent" required maxlength="160" placeholder="Opponent name"></label><div class="form-row"><label>Date<input name="date" type="date"></label><label>Season<input name="season" maxlength="40" placeholder="2026"></label></div><label>Notes<textarea name="notes" rows="2" maxlength="10000" placeholder="Optional game notes"></textarea></label><button class="button button-primary button-small" type="submit"><span data-icon="plus"></span>Add game</button><p class="form-error field-error" role="status" hidden></p></form><div id="games-list" class="catalog-list"></div></section><section><h3>Players</h3><form id="player-form" class="form-stack"><label>Player name<input name="name" required maxlength="160" placeholder="Full name"></label><div class="form-row"><label>Jersey<input name="jersey" maxlength="12" placeholder="23"></label><label>Position<input name="position" maxlength="64" placeholder="WR"></label></div><button class="button button-primary button-small" type="submit"><span data-icon="plus"></span>Add player</button><p class="form-error field-error" role="status" hidden></p></form><div id="players-list" class="catalog-list"></div></section></div></dialog>
   <dialog id="playlist-dialog" class="standard-dialog small-dialog" aria-labelledby="playlist-dialog-title"><div class="dialog-heading"><div><p class="eyebrow">BUILD A FILM SESSION</p><h2 id="playlist-dialog-title">Create playlist</h2></div><button class="icon-button" data-close="playlist-dialog" aria-label="Close playlist form"><span data-icon="close"></span></button></div><form id="playlist-form" class="form-stack"><label>Playlist title<input name="title" required maxlength="240" placeholder="Release work · Week 4"></label><label>Description<textarea name="description" rows="3" maxlength="10000" placeholder="What is the focus of this session?"></textarea></label><button class="button button-primary" type="submit">Create playlist</button><p class="form-error field-error" role="status" hidden></p></form></dialog>
   <dialog id="playlist-picker" class="standard-dialog" aria-labelledby="playlist-picker-title"><div class="dialog-heading"><div><p class="eyebrow">CURATE THE SESSION</p><h2 id="playlist-picker-title">Add clips to playlist</h2></div><button class="icon-button" data-close="playlist-picker" aria-label="Close clip picker"><span data-icon="close"></span></button></div><label class="form-stack">Find clips<input id="picker-search" type="search" placeholder="Search clips…"></label><div id="picker-list" class="picker-list"></div><button id="picker-more" class="button button-quiet" hidden>Load more</button><div class="dialog-footer"><span id="picker-count" class="muted">0 selected</span><button id="save-playlist-clips" class="button button-primary">Save playlist</button></div></dialog>
-  <dialog id="jobs-dialog" class="standard-dialog" aria-labelledby="jobs-title"><div class="dialog-heading"><div><p class="eyebrow">READY TO WATCH & SHARE</p><h2 id="jobs-title">Your exports</h2></div><button class="icon-button" data-close="jobs-dialog" aria-label="Close exports"><span data-icon="close"></span></button></div><p class="muted">Each export uses a saved clip version. You can keep reviewing while it processes.</p><div id="jobs-list" class="jobs-list"></div></dialog>
+  <dialog id="playlist-export-dialog" class="standard-dialog" aria-labelledby="highlight-title">
+    <div class="dialog-heading"><h2 id="highlight-title">Export playlist</h2><button id="highlight-close" class="icon-button" type="button" aria-label="Close playlist export"><span data-icon="close"></span></button></div>
+    <p id="highlight-summary" class="muted"></p>
+    <ol id="highlight-clips" aria-label="Saved cuts in export order"></ol>
+    <form id="highlight-form" class="form-stack">
+      <fieldset id="highlight-mix" class="form-stack">
+        <legend>Sound mix</legend>
+        <label>Source audio volume (%)<input id="highlight-source-volume" name="source_volume" type="number" min="0" max="100" step="any" value="100" required></label>
+        <div class="highlight-track">
+          <label>Background music (optional)<input id="highlight-music" type="file" accept=".mp3,.wav,.m4a,.aac,.ogg,.webm,audio/mpeg,audio/wav,audio/mp4,audio/aac,audio/ogg,audio/webm"></label>
+          <p class="field-help">Music starts with the first clip and repeats to the end of the highlight.</p>
+          <label>Music volume (%)<input id="highlight-music-volume" name="music_volume" type="number" min="0" max="100" step="any" value="25" required></label>
+        </div>
+        <div class="highlight-track">
+          <label>Voiceover file (optional)<input id="highlight-voice" type="file" accept=".mp3,.wav,.m4a,.aac,.ogg,.webm,audio/mpeg,audio/wav,audio/mp4,audio/aac,audio/ogg,audio/webm"></label>
+          <p class="field-help">Choose an audio file or record a voiceover here. The voiceover plays once.</p>
+          <div class="button-row">
+            <button id="highlight-record" type="button" class="button button-secondary button-small">Record voiceover</button>
+            <button id="highlight-stop" type="button" class="button button-secondary button-small" hidden>Stop recording</button>
+            <button id="highlight-discard" type="button" class="button button-quiet button-small" hidden>Discard voiceover</button>
+          </div>
+          <p id="highlight-record-status" class="field-help" role="status"></p>
+          <audio id="highlight-voice-preview" controls hidden aria-label="Preview voiceover"></audio>
+          <div class="form-row">
+            <label>Voiceover volume (%)<input id="highlight-voice-volume" name="voice_volume" type="number" min="0" max="100" step="any" value="100" required></label>
+            <label>Voiceover start (seconds)<input id="highlight-voice-start" name="voice_start" type="number" min="0" step="any" value="0" required></label>
+          </div>
+        </div>
+      </fieldset>
+      <p id="highlight-status" role="status" class="field-help"></p>
+      <button id="highlight-submit" type="submit" class="button button-primary"><span data-icon="download"></span>Export highlight MP4</button>
+    </form>
+  </dialog>
+  <dialog id="jobs-dialog" class="standard-dialog" aria-labelledby="jobs-title"><div class="dialog-heading"><div><p class="eyebrow">READY TO WATCH & SHARE</p><h2 id="jobs-title">Your exports</h2></div><button class="icon-button" data-close="jobs-dialog" aria-label="Close exports"><span data-icon="close"></span></button></div><p class="muted">Clip and playlist exports use the saved cuts you selected. You can keep reviewing while they process.</p><div id="jobs-list" class="jobs-list"></div></dialog>
 
   <dialog id="taxonomy-dialog" class="standard-dialog taxonomy-dialog" aria-labelledby="taxonomy-title">
     <div class="dialog-heading"><div><p class="eyebrow">YOUR FOOTBALL VOCABULARY</p><h2 id="taxonomy-title">Tags & presets</h2></div><button id="taxonomy-close" class="icon-button" aria-label="Close tags and presets"><span data-icon="close"></span></button></div>

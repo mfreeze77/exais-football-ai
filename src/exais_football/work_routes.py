@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Annotated
 from uuid import UUID
 
@@ -36,8 +37,8 @@ def router(catalog, jobs):
     routes = APIRouter(prefix="/api")
 
     @routes.get("/work")
-    def work_list():
-        return jobs.list()
+    def work_list(kind: str | None = None):
+        return jobs.list(kind)
 
     @routes.get("/work/{job_id}")
     def work_get(job_id: UUID):
@@ -105,7 +106,12 @@ def router(catalog, jobs):
     def download(artifact_id: UUID):
         with workspace_lock(catalog):
             path, row = artifact(artifact_id)
-            return LeasedFileResponse(path, filename=path.name)
+            filename = path.name
+            if row["kind"] == "playlist_highlight":
+                title = json.loads(row["manifest"])["playlist_title"]
+                title = re.sub(r"[^\w .-]", "_", title)[:100].strip(" .") or "Playlist"
+                filename = f"{title} - highlight.mp4"
+            return LeasedFileResponse(path, filename=filename)
 
     @routes.get("/artifacts/{artifact_id}/manifest")
     def manifest(artifact_id: UUID):

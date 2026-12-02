@@ -2196,6 +2196,44 @@
         "url": "https://github.com/mfreeze77/exais-football-ai/issues/48"
       },
       "body_path": "docs/tickets/EFA-048.md"
+    },
+    {
+      "id": "EFA-049",
+      "title": "Export playlists as highlight MP4s with music and coaching narration",
+      "milestone": "M2",
+      "priority": "P1",
+      "status": "in_progress",
+      "area": "media",
+      "outcome": "Make a single shareable highlight from the owner's saved plays and optional coaching audio.",
+      "scope": [
+        "Render one local MP4 from the frozen ordered playlist and its saved intervals.",
+        "Mix source sound, uploaded music and an uploaded or locally recorded voiceover in the browser workflow."
+      ],
+      "non_goals": [
+        "A multitrack editor, transitions, and automatic publishing are outside this ticket."
+      ],
+      "acceptance_checks": [
+        "Export playlist freezes the saved clip order, versions, source hashes and trim points, and rejects a stale reviewed selection.",
+        "The exported H.264 MP4 joins the saved cuts in order, preserves aspect ratios and supplies a continuous stereo audio timeline.",
+        "Original sound, optional looping music and one-shot narration can play together with independent volume settings and a narration start time.",
+        "The owner can upload narration or record, preview and discard a local microphone take before export.",
+        "Completed highlights can be downloaded after reopening Exports, with a manifest mapping each output interval to its original clip, source hash and timing."
+      ],
+      "dependencies": [
+        "EFA-010",
+        "EFA-011",
+        "EFA-014"
+      ],
+      "risks": [
+        "Browser microphone permission and hardware availability affect recording. Media support depends on the installed FFmpeg build."
+      ],
+      "source_refs": [],
+      "evidence": [],
+      "github_issue": {
+        "number": 52,
+        "url": "https://github.com/mfreeze77/exais-football-ai/issues/52"
+      },
+      "body_path": "docs/tickets/EFA-049.md"
     }
   ]
 }

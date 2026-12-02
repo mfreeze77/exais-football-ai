@@ -66,3 +66,11 @@ PATCH, history, `/tags`, and search response shapes remain compatible. Clip writ
 and history restore now resolve current canonical names; previously recorded
 snapshots, original media, and frozen export jobs remain unchanged. This is an
 additive schema-2 upgrade, not full backup/restore or native/model qualification.
+
+## Playlist highlight exports (EFA-049)
+
+`POST /api/playlists/{playlist_id}/exports` accepts a local multipart form and returns a durable work job with HTTP 202. All form fields are optional. The form accepts `music` and `voice` as audio files, and `source_volume`, `music_volume`, and `voice_volume` as finite percentages from 0 to 100, with defaults of 100, 25 and 100. `voice_start` is a nonnegative offset in highlight seconds. For a submitted narration track it must fall before the end of the rendered timeline. Each track is limited to the smaller of 64 MiB and the configured import limit.
+
+The UI sends `expected_clips` as a JSON array of ordered `{clip_id,version}` pairs. The server reads the playlist and its saved source intervals in one transaction with the queue insert. A changed order or revision returns HTTP 409. An empty playlist, invalid audio, or invalid mix returns HTTP 422. Uploads exceeding the limit return HTTP 413. Retrying a failed attempt uses its original snapshot.
+
+`GET /api/work?kind=playlist_highlight` lists the 100 most recent matching jobs. `GET /api/work/{id}` reports progress, failures and the completed artifact's `result.download_url`. The adjacent artifact manifest records the ordered source clip IDs, hashes, revisions, source-relative in/out points, output intervals and audio mix. Input music and voice recordings are local, hash-checked artifacts. Each finished MP4 has an output checksum and passes a full decode before download.

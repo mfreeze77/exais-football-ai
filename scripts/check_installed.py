@@ -64,6 +64,7 @@ def main() -> None:
                 "/": "text/html",
                 "/static/styles.css": "text/css",
                 "/static/app.js": "javascript",
+                "/static/playlist-export.js": "javascript",
                 "/static/review.js": "javascript",
                 "/static/api.js": "javascript",
                 "/static/ui.js": "javascript",

@@ -20,6 +20,7 @@ This first milestone provides a working browser interface backed by Python, SQLi
 - Add source-timed coaching notes, inspect metadata history, and restore an earlier revision.
 - Search and combine filters, then build ordered playlists for future study.
 - Export a frozen version of the selected interval to H.264 MP4, retaining source audio as AAC. Export jobs record source/output hashes and validation results.
+- Export an ordered playlist as one highlight MP4. Mix the original sound with an optional music file and coaching narration. The film room can record narration through your browser microphone.
 - Preserve Kinovea `.kva` annotation sidecars and prepare a Windows-only native handoff when the executable is configured.
 - Import source-bound `football-cv` position suggestions and record your acceptance or rejection separately from human labels.
 
@@ -146,7 +147,7 @@ The installed wheel includes the static application. GitHub Actions runs lint, c
 | [`tests`](tests) | Generated-media and application regression tests |
 | [Product specification](docs/PRODUCT_SPEC.md) | User workflow, scope, and acceptance boundaries |
 | [Architecture](docs/ARCHITECTURE.md) | Data model, transactions, media provenance, and adapters |
-| [Ticket catalog](docs/tickets/README.md) | All 48 issue mappings, dependencies, and acceptance checks |
+| [Ticket catalog](docs/tickets/README.md) | Issue mappings, dependencies, and acceptance checks |
 | [Decisions](docs/DECISIONS.md) | Why this first implementation uses these boundaries |
 | [Qualification](docs/QUALIFICATION.md) | Executed checks and remaining gates |
 

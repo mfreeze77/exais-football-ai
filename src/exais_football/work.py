@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 import threading
 from collections.abc import Callable
 from uuid import uuid4
@@ -11,23 +12,59 @@ from uuid import uuid4
 from .service import CatalogError, encode, now
 
 logger = logging.getLogger(__name__)
-Handler = Callable[[dict, threading.Event, Callable[[str], None]], dict]
+
+
+class WorkProgress:
+    """Report stages or complete this attempt in the same transaction as its output."""
+
+    def __init__(self, catalog, attempt_id: str, cancel: threading.Event):
+        self.catalog = catalog
+        self.attempt_id = attempt_id
+        self.cancel = cancel
+
+    def _check_cancel(self):
+        if self.cancel.is_set():
+            raise CatalogError("job_cancelled", "This task was cancelled", 409)
+
+    def __call__(self, name: str):
+        with self.catalog.db.connection(write=True) as db:
+            self._check_cancel()
+            db.execute(
+                "UPDATE work_jobs SET stage=?,updated_at=? WHERE id=? AND status='running'",
+                (name[:120], now(), self.attempt_id),
+            )
+
+    def complete(self, db: sqlite3.Connection, result: dict):
+        self._check_cancel()
+        updated = db.execute(
+            "UPDATE work_jobs SET status='complete',stage='complete',result=?,error=NULL,"
+            "updated_at=? WHERE id=? AND status='running' AND stage!='cancellation_requested'",
+            (encode(result), now(), self.attempt_id),
+        )
+        if updated.rowcount != 1:
+            raise CatalogError("work_state", "This attempt can no longer publish a result", 409)
+
+
+Handler = Callable[[dict, threading.Event, WorkProgress], dict]
 
 
 class WorkJobs:
     def __init__(self, catalog):
         self.catalog = catalog
         self.handlers: dict[str, Handler] = {}
+        self._recover_publications: list[Callable[[], None]] = []
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._guard = threading.RLock()
         self._events: dict[str, threading.Event] = {}
         self._thread: threading.Thread | None = None
 
-    def register(self, kind: str, handler: Handler):
+    def register(self, kind: str, handler: Handler, *, recover_publications=None):
         if self._thread is not None:
             raise RuntimeError("Register handlers before starting workers")
         self.handlers[kind] = handler
+        if recover_publications is not None:
+            self._recover_publications.append(recover_publications)
 
     @staticmethod
     def _public(row):
@@ -48,17 +85,21 @@ class WorkJobs:
                 raise CatalogError("work_not_found", "This task does not exist", 404)
             return self._public(row)
 
-    def list(self):
+    def list(self, kind: str | None = None):
         with self.catalog.db.connection() as db:
+            where, params = (" WHERE kind=?", (kind,)) if kind else ("", ())
             return [
                 self._public(r)
-                for r in db.execute("SELECT * FROM work_jobs ORDER BY created_at DESC LIMIT 100")
+                for r in db.execute(
+                    "SELECT * FROM work_jobs" + where + " ORDER BY created_at DESC LIMIT 100",
+                    params,
+                )
             ]
 
     def enqueue(
         self,
         kind: str,
-        snapshot: dict,
+        snapshot: dict | Callable[[sqlite3.Connection], dict],
         clip_id: str | None = None,
         *,
         parent_id: str | None = None,
@@ -79,6 +120,9 @@ class WorkJobs:
                 )
             if clip_id is not None:
                 self.catalog._require(db, "clips", clip_id)
+            # Freeze multi-record requests in the same transaction as their queue entry.
+            if callable(snapshot):
+                snapshot = snapshot(db)
             db.execute(
                 (
                     "INSERT INTO "
@@ -87,8 +131,11 @@ class WorkJobs:
                 ),
                 (job_id, kind, clip_id, encode(snapshot), attempt, parent_id, timestamp, timestamp),
             )
+            job = self._public(
+                db.execute("SELECT * FROM work_jobs WHERE id=?", (job_id,)).fetchone()
+            )
         self._wake.set()
-        return self.get(job_id)
+        return job
 
     def retry(self, job_id):
         with self.catalog.db.connection() as db:
@@ -129,6 +176,8 @@ class WorkJobs:
         with self._guard:
             if self._thread is not None:
                 return
+            for recover in self._recover_publications:
+                recover()
             # Do not silently resume either queued or running historical intent.
             with self.catalog.db.connection(write=True) as db:
                 db.execute(
@@ -203,15 +252,7 @@ class WorkJobs:
                 (now(), job_id),
             )
 
-        def stage(name):
-            if cancel.is_set():
-                raise CatalogError("job_cancelled", "This task was cancelled", 409)
-            with self.catalog.db.connection(write=True) as db:
-                db.execute(
-                    "UPDATE work_jobs SET stage=?,updated_at=? WHERE id=?",
-                    (name[:120], now(), job_id),
-                )
-
+        stage = WorkProgress(self.catalog, job_id, cancel)
         try:
             stage("preflight")
             handler = self.handlers.get(row["kind"])
@@ -240,7 +281,8 @@ class WorkJobs:
                 self._events.pop(job_id, None)
         with self.catalog.db.connection(write=True) as db:
             db.execute(
-                "UPDATE work_jobs SET status=?,stage=?,result=?,error=?,updated_at=? WHERE id=?",
+                "UPDATE work_jobs SET status=?,stage=?,result=?,error=?,updated_at=? "
+                "WHERE id=? AND status='running'",
                 (
                     status,
                     status,

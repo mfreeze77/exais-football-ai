@@ -11,6 +11,7 @@ required = {
     "exais_football/static/styles.css",
     "exais_football/static/api.js",
     "exais_football/static/app.js",
+    "exais_football/static/playlist-export.js",
     "exais_football/static/review.js",
     "exais_football/static/ui.js",
     "exais_football/static/taxonomy.js",
