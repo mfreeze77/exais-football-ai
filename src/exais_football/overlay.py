@@ -7,7 +7,13 @@ from uuid import uuid4
 
 from .cv_store import CVStore
 from .frames import verified_source
-from .media import _local_input_options, _parse_probe, _probe_document, _verify_export
+from .media import (
+    _cut_video_options,
+    _local_input_options,
+    _parse_probe,
+    _probe_document,
+    _verify_export,
+)
 from .service import CatalogError, now
 from .workspace import register_artifact, run_bounded, workspace_lock
 
@@ -179,6 +185,7 @@ def render_overlay(catalog, snapshot, cancel, stage):
         (root / "labels.ass").write_text(script, encoding="utf-8")
         temporary = root / "overlay.mp4"
         duration = snapshot["end_seconds"] - snapshot["start_seconds"]
+        source_info = _parse_probe(_probe_document(source))
         stage("rendering_overlay")
         run_bounded(
             [
@@ -198,10 +205,15 @@ def render_overlay(catalog, snapshot, cancel, stage):
                 "-t",
                 str(duration),
                 "-map",
-                "0:v:0",
+                f"0:{source_info['video_index']}",
                 *(["-an"] if mute_source_audio else ["-map", "0:a?"]),
-                "-vf",
-                "subtitles=labels.ass,pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                *_cut_video_options(
+                    source_info,
+                    snapshot["start_seconds"],
+                    snapshot["end_seconds"],
+                    "subtitles=labels.ass,pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                    vfr=True,
+                ),
                 "-c:v",
                 "libx264",
                 "-preset",
@@ -210,8 +222,6 @@ def render_overlay(catalog, snapshot, cancel, stage):
                 "20",
                 "-pix_fmt",
                 "yuv420p",
-                "-fps_mode",
-                "vfr",
                 "-threads",
                 "2",
                 "-c:a",
@@ -232,7 +242,6 @@ def render_overlay(catalog, snapshot, cancel, stage):
             quota_dir=root,
         )
         stage("verifying_overlay_audio_and_timeline")
-        source_info = _parse_probe(_probe_document(source))
         verification = _verify_export(temporary, source_info, duration, mute_source_audio)
         verified_source(catalog, clip["id"])
         destination = catalog.settings.path(f"artifacts/{uuid4()}.mp4")

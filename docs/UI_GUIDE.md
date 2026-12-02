@@ -53,7 +53,10 @@ Open a clip card to enter the review dialog. Expand **Source details & keyboard 
 In **Details**, check **Mute original audio** and choose **Save changes** to silence that cut during study and export. For several clips, open **Film-study tools → Select & edit**, select the clips, choose **Mute original audio** under **Original audio**, and preview and apply the change. Choose **Use original audio** to bring the sound back. Clips sharing an original can have different sound settings.
 
 The player uses the full-length source timeline. Clips with muted original audio
-use a silent playback copy. Browser support for the video’s container and codec
+use a silent playback copy. Some cameras start their sound before their first
+picture or continue recording sound after the last frame. When dropping that track
+would change the clock, the app supplies verified silence so coaching notes and
+saved marks still point to the same moments. Browser support for the video’s container and codec
 determines whether it plays directly. H.264 MP4 is the application’s export format. If a source
 cannot play in the current browser, the film room displays a message and still
 allows metadata editing and a saved-selection export.
@@ -141,6 +144,8 @@ when the source has an audio track and the cut’s original sound is enabled.
 A muted cut produces a video-only trim. Packaged videos and reviewed overlays
 also follow the saved audio choice. The library preserves the complete original.
 Coaching notes and KVA drawings stay available in review alongside the film.
+After changing a cut or its sound setting, export again to get an updated MP4.
+A full-cut export from a camera whose picture starts late includes its final frames.
 
 ## Export a playlist highlight
 

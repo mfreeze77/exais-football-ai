@@ -11,7 +11,7 @@ from uuid import uuid4
 from .frames import frame_index, probe_frame_timing, verified_source
 from .integrations.kinovea import UPSTREAM_REVISION, validate_kva
 from .models import ClipPatch
-from .playback_media import review_media
+from .playback_media import native_copy_binding
 from .service import CatalogError, encode, file_sha256, now
 from .study import token
 from .workspace import managed_path, workspace_lock
@@ -35,10 +35,14 @@ class KVAReview:
         )
         if not copy.is_file():
             raise CatalogError("kva_wrong_source", "The muted native working copy is missing", 409)
-        verified, digest = review_media(self.catalog, clip_id, mute_source_audio=True)
-        if file_sha256(copy) != digest:
+        binding = native_copy_binding(self.catalog, clip_id, f"{folder}/{stem}{suffix}")
+        if (
+            not binding
+            or binding["source_sha256"] != self.catalog.get_clip(clip_id)["source_sha256"]
+            or file_sha256(copy) != binding["review_sha256"]
+        ):
             raise CatalogError("kva_wrong_source", "The muted native working copy has changed", 409)
-        return verified, digest
+        return copy, binding["review_sha256"]
 
     def _incoming(self, clip_id: str, source_confirmed: bool):
         clip, source = verified_source(self.catalog, clip_id)

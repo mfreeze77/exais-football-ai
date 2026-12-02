@@ -11,6 +11,7 @@ from .media import (
     MAX_DURATION_SECONDS,
     PROBE_TIMEOUT,
     MediaError,
+    _black_preroll,
     _commit_output,
     _ffmpeg_prefix,
     _local_input_options,
@@ -136,7 +137,10 @@ def _check_cancel(cancel):
 def _encode_cut(source, info, start, end, frames, target, cancel, mute_source_audio):
     # Keep keyframe preroll so a frame already on screen at the in-point can
     # still be sampled, even when a variable-rate source has a long hold.
-    seek = max(0.0, start - 1)
+    # Seeking the demuxer, even to 0, can jump to a late first video keyframe and
+    # discard earlier audio packets. Read from the actual file start for those cuts.
+    seek = 0.0 if start < info["video_delay"] else max(0.0, start - 1)
+    input_seek = ["-ss", f"{seek:.9f}", "-noaccurate_seek"] if start >= info["video_delay"] else []
     samples = frames * (SAMPLE_RATE // FPS)
     audio_start = math.ceil((start - seek) * SAMPLE_RATE - 1e-7)
     audio_end = math.ceil((end - seek) * SAMPLE_RATE - 1e-7)
@@ -145,11 +149,22 @@ def _encode_cut(source, info, start, end, frames, target, cancel, mute_source_au
         f"h='max(2,2*trunc(min({HEIGHT},{WIDTH}/dar)/2))',setsar=1,pad={WIDTH}:{HEIGHT}:"
         "(ow-iw)/2:(oh-ih)/2,format=yuv420p"
     )
-    video = (
-        f"[0:{info['video_index']}]settb=AVTB,trim=end={end - seek:.9f},"
-        f"setpts=PTS-{round((start - seek) * 1_000_000)},tpad=stop_mode=clone:stop_duration=1,"
-        f"fps={FPS}:start_time=0:round=up,trim=end_frame={frames},setpts=PTS-STARTPTS,{scale}[v]"
-    )
+    if end <= info["video_delay"]:
+        video = f"color=black:s={WIDTH}x{HEIGHT}:r={FPS},trim=end_frame={frames},format=yuv420p[v]"
+    else:
+        select = f"trim=end={end - seek:.9f}"
+        if start < info["video_delay"]:
+            # Feed the CFR sampler a frame beyond the final selected picture's PTS.
+            # Hold that same picture, including when the source ends at the out-point.
+            select += "," + _black_preroll(start - seek, pad_end=True)
+        else:
+            select = "settb=AVTB," + select
+        video = (
+            f"[0:{info['video_index']}]{select},"
+            f"setpts=PTS-{round((start - seek) * 1_000_000)},tpad=stop_mode=clone:stop_duration=1,"
+            f"fps={FPS}:start_time=0:round=up,trim=end_frame={frames},"
+            f"setpts=PTS-STARTPTS,{scale}[v]"
+        )
     if info["has_audio"] and not mute_source_audio:
         audio = (
             f"[0:a:0]aresample={SAMPLE_RATE}:async=1:first_pts=0,"
@@ -165,9 +180,7 @@ def _encode_cut(source, info, start, end, frames, target, cancel, mute_source_au
             *_local_input_options(),
             "-threads",
             "2",
-            "-ss",
-            f"{seek:.9f}",
-            "-noaccurate_seek",
+            *input_seek,
             "-t",
             f"{end - seek + 1:.9f}",
             "-i",

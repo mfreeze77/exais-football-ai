@@ -210,9 +210,20 @@ def _parse_probe(document: dict) -> dict:
     )
     if video is None:
         raise MediaError("video_stream_required", "The file has no video stream.")
+    container = document.get("format", {})
+    origin = _number(container.get("start_time"))
+    first_picture = _number(video.get("start_time"))
+    video_delay = (
+        max(0.0, first_picture - origin)
+        if first_picture is not None and origin is not None
+        else 0.0
+    )
     duration = _number(video.get("duration"))
-    if duration is None or duration <= 0:
-        duration = _number(document.get("format", {}).get("duration"))
+    if duration is not None and duration > 0:
+        # Stream duration is measured from its first packet; saved cuts use the file's clock.
+        duration += video_delay
+    else:
+        duration = _number(container.get("duration"))
     if duration is None or not 0 < duration <= MAX_DURATION_SECONDS:
         raise MediaError(
             "invalid_video_duration", "Video duration is unknown or outside local limits."
@@ -249,6 +260,7 @@ def _parse_probe(document: dict) -> dict:
         "fps": fps,
         "has_audio": bool(audio),
         "video_index": video.get("index", 0),
+        "video_delay": video_delay,
         "video_codec": video.get("codec_name"),
         "audio_streams": audio,
         "camera_metadata": extract_camera_metadata(
@@ -389,6 +401,36 @@ def generate_thumbnail(source: Path, destination: Path, at_seconds: float = 0) -
             staged.unlink(missing_ok=True)
 
 
+def _black_preroll(start: float, *, pad_end=False) -> str:
+    # Hold one black frame from the requested cut start until the first source picture.
+    # tpad shifts real input frames by one nominal frame; undo that shift in microseconds.
+    tail = ":stop=1:stop_mode=clone" if pad_end else ""
+    return (
+        f"settb=AVTB,tpad=start=1{tail},"
+        f"setpts='if(eq(N,0),{round(start * 1_000_000)},PTS-round(1/(FRAME_RATE*TB)))'"
+    )
+
+
+def _cut_video_options(info, start, end, filters, *, vfr=False):
+    if start >= info["video_delay"]:
+        return ["-vf", filters, *(["-fps_mode", "vfr"] if vfr else [])]
+    # Explicit packet holds preserve VFR timestamps and also give a cut wholly
+    # inside the empty lead-in its exact duration, even with a single encoded frame.
+    length = end - start
+    return [
+        "-vf",
+        f"{_black_preroll(start)},{filters}",
+        "-fps_mode",
+        "passthrough",
+        "-enc_time_base:v",
+        "1:1000000",
+        "-bf",
+        "0",
+        "-bsf:v",
+        f"setts=duration='if(gt(NEXT_PTS,PTS),NEXT_PTS-PTS,max(1,round({length:.9f}/TB)-PTS))'",
+    ]
+
+
 def _verify_export(
     path: Path, source_info: dict, requested_duration: float, mute_source_audio: bool = False
 ) -> dict:
@@ -474,8 +516,7 @@ def export_trim(
                 "-dn",
                 "-map_metadata",
                 "-1",
-                "-vf",
-                "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                *_cut_video_options(info, start, end, "pad=ceil(iw/2)*2:ceil(ih/2)*2"),
                 "-c:v",
                 "libx264",
                 "-preset",

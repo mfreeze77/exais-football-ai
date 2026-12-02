@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .integrations.kinovea import capability
-from .playback_media import review_media
+from .playback_media import bind_native_copy, review_media
 from .service import CatalogError, encode, file_sha256
 from .study import Study
 from .workspace import atomic_bytes, register_artifact, workspace_lock
@@ -99,6 +99,8 @@ def launch_comparison(catalog, comparison_id: str):
             target = directory / (stem + source.suffix)
             if not _copy_review_file(source, target, digest) and file_sha256(target) != digest:
                 raise CatalogError("review_copy_changed", "The native review copy has changed", 409)
+            if digest != clip["source_sha256"]:
+                bind_native_copy(catalog, current, target, digest)
             review_copies[side] = {
                 "clip_id": clip["id"],
                 "clip_version": current["version"],

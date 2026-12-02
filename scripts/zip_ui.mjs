@@ -43,6 +43,19 @@ export async function verifyZipImport({ page, workspace, clips, run, python }) {
   if (await details.getAttribute("open") === null) await details.locator("summary").click();
   await page.locator("#camera-detail-list").getByText(/2025-09-21T12:34:56/).waitFor();
   await page.locator("#camera-detail-list").getByText(/38\.9, -94\.7/).waitFor();
+  const clipId = result.items.find(item => item.path.endsWith("Camera snap A.mp4")).clip_id;
+  for (const muted of [false, true]) {
+    await page.locator("#edit-mute-source").setChecked(muted);
+    const saved = page.waitForResponse(r => r.url().endsWith(`/api/clips/${clipId}`) && r.request().method() === "PATCH");
+    await page.locator("#save-clip").click();
+    const clip = await (await saved).json();
+    assert.equal(clip.mute_source_audio, muted);
+    await page.waitForFunction(({version}) => {
+      const video = document.querySelector("#review-video");
+      return video.readyState >= 1 && video.currentSrc.endsWith(`/playback?v=${version}`);
+    }, {version: clip.version});
+    assert.equal(await page.locator("#review-video").evaluate(video => video.muted), muted);
+  }
   await page.locator("#review-close").click();
   await page.locator("#open-study-tools").click();
   for (const name of names) await page.getByRole("checkbox", { name: `Select ${name}`, exact: true }).check();

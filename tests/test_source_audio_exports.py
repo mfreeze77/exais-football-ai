@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
@@ -159,6 +160,10 @@ def test_kinovea_muted_copy_and_its_sidecar_survive_later_unmute(
     assert working != launched[0] and not probe_video(working)["has_audio"]
     assert result["review_sha256"] == hashlib.sha256(working.read_bytes()).hexdigest()
     assert old_sidecar.read_bytes() == b"Current native edits"
+    cache = client.app.state.catalog.settings.path(f"cache/playback/{clip['id']}")
+    shutil.rmtree(cache)
+    assert client.post(url, json={}).status_code == 200
+    assert not cache.exists()
     set_mute(client, muted, False)
     clock = probe_frame_timing(working)["raw_timestamps"]
     doc = ET.fromstring(
@@ -181,6 +186,7 @@ def test_kinovea_muted_copy_and_its_sidecar_survive_later_unmute(
     assert incoming["review_media_sha256"] == result["review_sha256"]
     assert incoming["range"] == {"start_seconds": 0.4, "end_seconds": 2.4}
     assert incoming["notes"]["keyframe-one"]["at_seconds"] == 1.0
+    assert not cache.exists()
     working.write_bytes(b"replaced after review")
     assert preview(client, clip, status=409)["error"]["code"] == "kva_wrong_source"
 

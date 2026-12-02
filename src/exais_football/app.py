@@ -40,7 +40,7 @@ from .models import (
     RestoreRequest,
     ReviewStatus,
 )
-from .playback_media import review_media
+from .playback_media import bind_native_copy, native_copy_binding, review_media
 from .service import Catalog, CatalogError, file_sha256
 from .storage import LeasedFileResponse
 from .taxonomy_routes import router as taxonomy_router
@@ -459,22 +459,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "kinovea_unavailable", available.get("reason", "Kinovea unavailable"), 503
             )
         clip = catalog.get_clip(str(clip_id))
-        review_path, review_hash = review_media(
-            catalog, str(clip_id), mute_source_audio=clip["mute_source_audio"]
-        )
         workspace = settings.path(f"reviews/{clip_id}/native")
         workspace.mkdir(parents=True, exist_ok=True)
-        stem = f"{clip_id}-muted" if review_hash != clip["source_sha256"] else "clip"
-        video = workspace / (stem + review_path.suffix)
-        if file_sha256(review_path) != review_hash:
-            raise CatalogError("source_changed", "The study media no longer matches its saved hash")
-        if video.exists():
+        muted_copy = clip["mute_source_audio"] and clip["has_audio"]
+        original = catalog.source_path(str(clip_id))
+        video = workspace / ((f"{clip_id}-muted" if muted_copy else "clip") + original.suffix)
+        bound = (
+            native_copy_binding(
+                catalog, str(clip_id), video.relative_to(settings.data_dir).as_posix()
+            )
+            if muted_copy
+            else None
+        )
+        if bound and video.is_file():
+            if (
+                bound["source_sha256"] != clip["source_sha256"]
+                or file_sha256(original) != clip["source_sha256"]
+            ):
+                raise CatalogError(
+                    "source_changed",
+                    "The saved native handoff belongs to different source bytes",
+                    409,
+                )
+            review_hash = bound["review_sha256"]
             if file_sha256(video) != review_hash:
                 raise CatalogError("review_copy_changed", "The native review copy has changed", 409)
         else:
-            published = _copy_review_file(review_path, video, review_hash)
+            review_path, review_hash = review_media(
+                catalog, str(clip_id), mute_source_audio=clip["mute_source_audio"]
+            )
+            if file_sha256(review_path) != review_hash:
+                raise CatalogError(
+                    "source_changed", "The study media no longer matches its saved hash"
+                )
+            if bound and bound["review_sha256"] != review_hash:
+                raise CatalogError(
+                    "review_copy_changed",
+                    "The missing native copy cannot be reproduced byte for byte",
+                    409,
+                )
+            published = not video.exists() and _copy_review_file(review_path, video, review_hash)
             if not published and file_sha256(video) != review_hash:
                 raise CatalogError("review_copy_changed", "The native review copy has changed", 409)
+        if muted_copy:
+            bind_native_copy(catalog, clip, video, review_hash)
         sidecar = catalog.sidecar(str(clip_id))
         annotation = video.with_suffix(".kva")
         # A native reviewer may have unsaved/newer edits; never replace their working sidecar.
