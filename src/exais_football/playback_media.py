@@ -233,6 +233,7 @@ def _prepare(source, staged):
     info = media._parse_probe(document)
     start, length = _timeline(document)
     video_options = []
+    edit_end = None
     if source.suffix in {".mp4", ".m4v", ".mov"}:
         # These containers can store reference packets beyond the end of a video
         # edit, flagged discard by the demuxer. Remuxing can expose that last frame.
@@ -240,9 +241,22 @@ def _prepare(source, staged):
         beginning = media._number(stream.get("start_time"))
         span = media._number(stream.get("duration"))
         if beginning is not None and span is not None:
-            video_options = ["-bsf:v", f"noise=drop=gte(pts*tb\\,{beginning + span:.9f})"]
+            edit_end = beginning + span
+            video_options = ["-bsf:v", f"noise=drop=gte(pts*tb\\,{edit_end:.9f})"]
     candidate = _mux(source, staged, info, video_options)
     out_start, out_length = _timeline(candidate)
+    if edit_end is not None and out_length > length + CLOCK_TOLERANCE:
+        # A QuickTime edit can end partway through a displayed picture. Packet
+        # copy kept its presentation time but may have restored its full duration.
+        # When the demuxer omits a duration, use the next decode time if present.
+        # For the last packet use the remaining interval up to the edit end.
+        packet_duration = "if(gt(DURATION,0),DURATION,if(gt(NEXT_DTS,DTS),NEXT_DTS-DTS,INF))"
+        video_options[-1] += (
+            f",setts=pts=PTS:dts=DTS:duration='min({packet_duration},"
+            f"max(1,round({edit_end:.9f}/TB)-PTS))'"
+        )
+        candidate = _mux(source, staged, info, video_options)
+        out_start, out_length = _timeline(candidate)
     mode = "video_only"
     if abs(out_start - start) > CLOCK_TOLERANCE or abs(out_length - length) > CLOCK_TOLERANCE:
         # Dropping the original sound can remove a leading gap or a trailing hold.

@@ -74,10 +74,11 @@ The player uses the full-length source timeline. Clips with muted original audio
 use a silent playback copy. Some cameras start their sound before their first
 picture or continue recording sound after the last frame. When dropping that track
 would change the clock, the app supplies verified silence so coaching notes and
-saved marks still point to the same moments. Browser support for the video’s container and codec
-determines whether it plays directly. H.264 MP4 is the application’s export format. If a source
-cannot play in the current browser, the film room displays a message and still
-allows metadata editing and a saved-selection export.
+saved marks still point to the same moments. Some camera MOV files end partway through
+the last frame. The muted copy keeps that frame on screen for the duration in the
+camera edit. If the app cannot prepare or load a playback copy, the clip’s details
+and saved-selection export remain available. Direct playback also depends on the
+browser’s video codec support. Selection exports use H.264 MP4.
 
 Use **IN** and **OUT** to set the useful range in seconds, or pause at a moment
 and choose **Mark current**. The in mark must be before the out mark and both must

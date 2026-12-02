@@ -67,6 +67,7 @@ export class ReviewController {
     $("#playback-speed").addEventListener("change", event => { this.video.playbackRate = Number(event.target.value); });
     this.video.addEventListener("loadedmetadata", () => {
       if (!this.clip) return;
+      $("#video-error").hidden = true;
       this.video.currentTime = Math.min(Number(this.clip.start_seconds), this.video.duration || 0);
       this.video.playbackRate = Number($("#playback-speed").value);
       this.updateClock();
@@ -87,9 +88,7 @@ export class ReviewController {
         this.video.play().catch(() => {});
       }
     });
-    this.video.addEventListener("error", () => {
-      if (this.clip && this.video.getAttribute("src")) $("#video-error").hidden = false;
-    });
+    this.video.addEventListener("error", () => this.showPlaybackError());
     $$(".review-tab").forEach(tab => {
       tab.addEventListener("click", () => this.setTab(tab.dataset.tab));
       tab.addEventListener("keydown", event => {
@@ -208,6 +207,7 @@ export class ReviewController {
     $("#analysis-list").replaceChildren();
     $("#video-error").hidden = true;
     this.video.muted = Boolean(clip.mute_source_audio);
+    this.playbackRequestedAt = performance.now();
     this.video.src = playbackURL(clip);
     this.video.load();
     this.marker.reset(clip.highlight_marker, clip.source_duration);
@@ -492,9 +492,37 @@ export class ReviewController {
     this.updateClock();
   }
 
+  showPlaybackError() {
+    const video = this.video;
+    if (!this.clip || !video.error || !video.getAttribute("src")) return;
+    if (video.currentSrc && video.src !== video.currentSrc) return;
+    // Use the media request itself. A second request could repeat an expensive failed conversion.
+    const requests = performance.getEntriesByName(video.src, "resource");
+    const status = requests.filter(entry => entry.startTime >= this.playbackRequestedAt).at(-1)?.responseStatus;
+    let detail;
+    if (status >= 400) {
+      detail = this.clip.mute_source_audio && status === 422
+        ? "The film room could not prepare the muted playback copy (HTTP 422)."
+        : `The film room returned HTTP ${status} for the playback request.`;
+    } else if (video.error.code === 3 || (video.error.code === 4 && status >= 200 && status < 300)) {
+      detail = "The browser could not decode the playback video. You can try an MP4 export of the selection.";
+    } else if (video.error.code === 2) {
+      detail = "The connection was interrupted while loading the clip. Reopen the clip to try again.";
+    } else {
+      detail = "The player could not load the video. Its playback copy may be unavailable, or the browser may not support its format.";
+    }
+    $("#video-error p").textContent = detail;
+    $("#video-error").hidden = false;
+  }
+
   togglePlay() {
     if (!this.clip) return;
-    if (this.video.paused) this.video.play().catch(() => toast("This source cannot play in the current browser. Try an MP4 export.", "error"));
+    const clip = this.clip;
+    if (this.video.paused) this.video.play().catch(error => {
+      if (error.name === "AbortError" || this.clip !== clip) return;
+      if (this.video.error) this.showPlaybackError();
+      else toast("Playback did not start. Try the video controls.", "error");
+    });
     else this.video.pause();
   }
 
