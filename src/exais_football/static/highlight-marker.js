@@ -31,15 +31,33 @@ export class HighlightMarkerEditor {
     this.video = video;
     this.onChange = onChange;
     this.layer = $("#marker-layer");
+    this.direction = $("#marker-direction");
     this.place = $("#place-marker");
     this.show = $("#show-marker");
     this.remove = $("#remove-marker");
     this.status = $("#marker-status");
+    this.direction.addEventListener("change", () => {
+      if (this.pending) {
+        this.pending.direction = this.direction.value;
+        this.refresh();
+        this.layer.focus();
+      } else if (this.value) {
+        this.value = { ...this.value, direction: this.direction.value };
+        if (video.readyState >= 2 && !video.error) {
+          video.pause();
+          if (!this.onFrame(this.value)) video.currentTime = this.previewTime(this.value);
+        }
+        this.onChange();
+      }
+    });
     this.place.addEventListener("click", () => {
       if (this.pending) this.cancel();
       else {
         video.pause();
-        this.pending = { at_seconds: video.currentTime, x: this.value?.x ?? 0.5, y: this.value?.y ?? 0.5 };
+        this.pending = {
+          at_seconds: video.currentTime, x: this.value?.x ?? 0.5, y: this.value?.y ?? 0.5,
+          direction: this.direction.value,
+        };
         const time = this.previewTime(this.pending);
         if (Math.abs(time - video.currentTime) > 0.001) video.currentTime = time;
         this.refresh();
@@ -74,7 +92,8 @@ export class HighlightMarkerEditor {
   }
 
   reset(marker, sourceDuration) {
-    this.value = marker ?? null;
+    this.value = marker ? { ...marker, direction: marker.direction ?? "down" } : null;
+    this.direction.value = this.value?.direction ?? "down";
     this.pending = null;
     this.sourceDuration = sourceDuration;
     this.setRange(0, sourceDuration);
@@ -106,6 +125,7 @@ export class HighlightMarkerEditor {
   commit(marker) {
     this.pending = null;
     this.value = marker;
+    if (!marker) this.direction.value = "down";
     this.onChange();
     this.place.focus({ preventScroll: true });
   }
@@ -128,6 +148,8 @@ export class HighlightMarkerEditor {
 
   refresh() {
     const { video, pending, value } = this;
+    const marker = pending || value;
+    if (marker) this.direction.value = marker.direction;
     const hasPicture = video.videoWidth > 0 && !video.error;
     const ready = hasPicture && video.readyState >= 2;
     this.place.disabled = !pending && (!ready || video.currentTime >= this.sourceDuration);
@@ -143,6 +165,15 @@ export class HighlightMarkerEditor {
       message = `Arrow at ${duration(value.at_seconds, true)} · ${included ? "Adds 2 seconds to the playlist highlight." : "Outside this trim. The playlist highlight will skip this pause."}`;
     } else if (ready && video.currentTime >= this.sourceDuration) {
       message = "Seek to a frame before the end to place an arrow.";
+    }
+    if (marker && hasPicture) {
+      const pictureHeight = Math.min(720, 1280 * video.videoHeight / video.videoWidth);
+      const room = marker.direction === "up" ? 1 - marker.y : marker.y;
+      if (room * pictureHeight < 50) {
+        message += marker.direction === "up"
+          ? " Near the bottom edge. Choose Down to see the full arrow."
+          : " Near the top edge. Choose Up to see the full arrow.";
+      }
     }
     if (this.status.textContent !== message) this.status.textContent = message;
     this.layer.classList.toggle("placing", Boolean(pending));
@@ -173,7 +204,7 @@ export class HighlightMarkerEditor {
     ctx.translate(marker.x * picture.width, marker.y * picture.height);
     // The export draws this fixed-size arrow on a 1280 x 720 canvas.
     const scale = Math.max(picture.width / 1280, picture.height / 720);
-    ctx.scale(scale, marker.y >= 0.5 ? scale : -scale);
+    ctx.scale(scale, marker.direction === "up" ? -scale : scale);
     ctx.beginPath();
     ctx.moveTo(0, 0);
     for (const [x, y] of [[-16, -21], [-4, -21], [-4, -50], [4, -50], [4, -21], [16, -21]]) ctx.lineTo(x, y);

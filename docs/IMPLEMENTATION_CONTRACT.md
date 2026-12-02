@@ -115,6 +115,8 @@ Each clip exposes `recording_day` (ISO calendar date or null) and `game_site` (`
 
 ## Playlist highlight arrow and freeze (EFA-055)
 
-`PATCH /api/clips/{id}` accepts the clip’s current `version` and nullable `highlight_marker`. A marker has finite numeric `at_seconds`, `x` and `y`. Time is relative to the original video, from zero up to its exclusive end. The arrow tip uses fractional coordinates from 0 to 1 in the displayed camera picture, measured from the upper left. Saving, replacing and clearing a marker participate in revision history.
+`PATCH /api/clips/{id}` accepts the clip’s current `version` and nullable `highlight_marker`. A marker has finite numeric `at_seconds`, `x` and `y` and accepts `direction` as `down` or `up`. Omitting the direction defaults to `down`. Time is relative to the original video, from zero up to its exclusive end. The arrow tip uses fractional coordinates from 0 to 1 in the displayed camera picture, measured from the upper left. Saving, replacing and clearing a marker participate in revision history.
+
+Review and new playlist exports default older saved markers to down. Each new export snapshots the direction. Previously queued exports retain the orientation used when they were queued, including on retry.
 
 Each queued playlist highlight snapshots the marker with its clip revision and source hash. A marker within the saved in/out interval inserts 60 frames at 30 fps with the arrow on the held picture. Markers outside the cut are inactive. Game audio pauses for those two seconds and resumes with the picture. Music and narration use the extended highlight timeline. Each segment’s manifest records its source range, output interval and optional `arrow_freeze` with the effective sample time and hold interval. Ordinary study playback and individual trim exports use the saved source interval.

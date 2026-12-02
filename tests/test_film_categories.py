@@ -119,12 +119,14 @@ def test_clip_marker_versioning_and_source_bounds(client, import_clip):
     for invalid in (
         {**marker, "x": 1.1},
         {**marker, "y": False},
+        {**marker, "direction": "left"},
         {**marker, "at_seconds": clip["source_duration"]},
     ):
         assert (
             client.patch(url, json={"version": 1, "highlight_marker": invalid}).status_code == 422
         )
     saved = client.patch(url, json={"version": 1, "highlight_marker": marker}).json()
+    marker["direction"] = "down"
     assert saved["highlight_marker"] == marker and saved["version"] == 2
     assert client.patch(url, json={"version": 1, "highlight_marker": None}).status_code == 409
     trim = client.patch(url, json={"version": 2, "start_seconds": 1.0}).json()

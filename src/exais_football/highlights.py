@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,6 +21,7 @@ from .highlight_media import (
     render_highlight,
 )
 from .media import MAX_DURATION_SECONDS, MediaError
+from .models import HighlightMarker
 from .service import CatalogError, file_sha256
 from .study_models import SelectedClip
 from .workspace import managed_path, record_artifact, workspace_lock
@@ -72,7 +72,7 @@ def _queue(catalog, jobs, playlist_id, expected, uploads, mix):
                     {
                         **row,
                         "mute_source_audio": bool(row["mute_source_audio"]),
-                        "highlight_marker": json.loads(row["highlight_marker"] or "null"),
+                        "highlight_marker": HighlightMarker.from_storage(row["highlight_marker"]),
                     }
                     for row in db.execute(
                         "SELECT c.id AS clip_id,c.title,c.version,a.sha256 AS source_sha256,"
@@ -131,7 +131,7 @@ def _queue(catalog, jobs, playlist_id, expected, uploads, mix):
                     )
                     tracks[role] = {**meta, "artifact_id": record["id"]}
                 return {
-                    "schema_version": 2,
+                    "schema_version": 3,
                     "playlist_id": playlist_id,
                     "playlist_title": playlist["title"],
                     "segments": segments,
@@ -173,6 +173,14 @@ def _render(catalog, snapshot, cancel, stage):
         {**s, "path": managed_path(root, catalog.asset(s["clip_id"])["path"])}
         for s in snapshot["segments"]
     ]
+    if snapshot.get("schema_version", 1) < 3:
+        # Retries and queued legacy exports retain the direction frozen by the old rule.
+        for segment in segments:
+            if marker := segment.get("highlight_marker"):
+                segment["highlight_marker"] = {
+                    **marker,
+                    "direction": "up" if marker["y"] < 0.5 else "down",
+                }
     tracks = {"music": None, "voice": None}
     for role, track in snapshot["tracks"].items():
         with catalog.db.connection() as db:

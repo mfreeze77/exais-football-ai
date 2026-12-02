@@ -1,5 +1,6 @@
 """Decoded arrow frames and soundtrack timing on a source-bound playlist timeline."""
 
+import json
 import shutil
 
 import pytest
@@ -13,7 +14,10 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_arrow_freeze_on_portrait_film_keeps_both_mix_tracks(tmp_path):
+@pytest.mark.parametrize(
+    ("direction", "tip_y", "shaft_y"), [("down", 0.25, 144), ("up", 0.75, 574)]
+)
+def test_arrow_freeze_on_portrait_film_keeps_both_mix_tracks(tmp_path, direction, tip_y, shaft_y):
     source, music, voice = (tmp_path / name for name in ("play.mp4", "music.wav", "voice.wav"))
     ffmpeg(
         "-f",
@@ -40,7 +44,7 @@ def test_arrow_freeze_on_portrait_film_keeps_both_mix_tracks(tmp_path):
     ffmpeg("-f", "lavfi", "-i", "sine=f=880:d=0.5", voice)
     marked = {
         **segment(source, "first", 0.2, 1),
-        "highlight_marker": {"at_seconds": 0.52, "x": 0.25, "y": 0.25},
+        "highlight_marker": {"at_seconds": 0.52, "x": 0.25, "y": tip_y, "direction": direction},
     }
     second = {
         **segment(source, "second", 0, 0.2),
@@ -63,12 +67,12 @@ def test_arrow_freeze_on_portrait_film_keeps_both_mix_tracks(tmp_path):
     assert second["output_start_seconds"] == 2.8
 
     # The source's active area within 1280x720 is 404x720, starting at x=438.
-    # Read a small area inside the upward arrow's shaft at native output resolution.
+    # The shaft is above a downward tip and below an upward tip.
     raw = ffmpeg(
         "-i",
         out,
         "-vf",
-        "crop=2:2:538:214,scale=1:1",
+        f"crop=2:2:538:{shaft_y},scale=1:1",
         "-threads",
         "1",
         "-pix_fmt",
@@ -117,7 +121,7 @@ def test_last_fraction_of_a_frame_and_marker_outside_trim(tmp_path):
 def test_marked_playlist_freezes_marker_at_enqueue(client, import_clip):
     clip = import_clip(client)
     url = f"/api/clips/{clip['id']}"
-    marker = {"at_seconds": 0.51, "x": 0.5, "y": 0.7}
+    marker = {"at_seconds": 0.51, "x": 0.5, "y": 0.7, "direction": "up"}
     response = client.patch(url, json={"version": clip["version"], "highlight_marker": marker})
     assert response.status_code == 200, response.text
     version = response.json()["version"]
@@ -137,3 +141,37 @@ def test_marked_playlist_freezes_marker_at_enqueue(client, import_clip):
     assert cut["version"] == version and cut["source_sha256"] == clip["source_sha256"]
     assert cut["arrow_freeze"]["output_start_seconds"] == pytest.approx(15 / FPS)
     assert cut["highlight_marker"] == marker
+    assert cut["arrow_freeze"]["direction"] == "up"
+
+
+def test_legacy_saved_marker_defaults_down_and_older_job_keeps_its_direction(client, import_clip):
+    clip = import_clip(client)
+    catalog = client.app.state.catalog
+    jobs = client.app.state.work
+    jobs.stop()
+    marker = {"at_seconds": 0.3, "x": 0.4, "y": 0.2}
+    with catalog.db.connection(write=True) as db:
+        db.execute(
+            "UPDATE clips SET highlight_marker=? WHERE id=?", (json.dumps(marker), clip["id"])
+        )
+    saved = client.get(f"/api/clips/{clip['id']}").json()
+    assert saved["version"] == clip["version"]
+    assert saved["highlight_marker"] == {**marker, "direction": "down"}
+    job = client.post(playlist(client, [clip["id"]]) + "/exports").json()
+    assert job["snapshot"]["segments"][0]["highlight_marker"] == saved["highlight_marker"]
+
+    # A job queued by an older build already has a frozen position but no direction field.
+    legacy_snapshot = job["snapshot"]
+    legacy_snapshot["schema_version"] = 2
+    legacy_snapshot["segments"][0]["highlight_marker"] = marker
+    with catalog.db.connection(write=True) as db:
+        db.execute(
+            "UPDATE work_jobs SET snapshot=? WHERE id=?", (json.dumps(legacy_snapshot), job["id"])
+        )
+    jobs.run_once()
+    finished = wait_for_job(client, job["id"])
+    assert finished["status"] == "complete", finished["error"]
+    assert finished["snapshot"] == legacy_snapshot
+    segment = finished["result"]["manifest"]["segments"][0]
+    assert segment["highlight_marker"] == marker
+    assert segment["arrow_freeze"]["direction"] == "up"

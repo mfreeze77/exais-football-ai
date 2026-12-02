@@ -97,6 +97,7 @@ async function qualifyMicrophone(page, workspace) {
 async function qualifyPlayerArrow(page, workspace, run, title) {
   const video = page.locator("#review-video");
   const layer = page.locator("#marker-layer");
+  const direction = page.getByRole("combobox", { name: "Arrow direction" });
   const open = async () => {
     await page.getByRole("button", { name: `Review ${title}`, exact: true }).click();
     await page.locator("#review-dialog").getByRole("heading", { name: title, exact: true }).waitFor();
@@ -111,6 +112,10 @@ async function qualifyPlayerArrow(page, workspace, run, title) {
     return response.json();
   };
   await open();
+  assert.equal(await direction.inputValue(), "down");
+  await direction.selectOption("up");
+  assert.ok(await page.locator("#save-clip").isDisabled(), "Direction alone does not create a marker");
+  await direction.selectOption("down");
   await video.evaluate(async v => {
     // A narrow video element exercises clicks on the letterbox and on the picture.
     v.style.width = "60%";
@@ -129,16 +134,54 @@ async function qualifyPlayerArrow(page, workspace, run, title) {
   // Top center is in the black bar, even though it is inside the video element.
   await layer.click({ position: { x: box.width / 2, y: 3 } });
   assert.equal(await page.locator("#place-marker").textContent(), "Cancel placement");
-  await layer.click({ position: { x: picture.x - box.x + picture.w * 0.25, y: picture.y - box.y + picture.h * 0.75 } });
+  await layer.click({ position: { x: picture.x - box.x + picture.w * 0.25, y: picture.y - box.y + picture.h * 0.25 } });
   const { highlight_marker: marker } = await save();
   assert.ok(Math.abs(marker.at_seconds - 1.02) < 0.003);
-  assert.ok(Math.abs(marker.x - 0.25) < 0.007 && Math.abs(marker.y - 0.75) < 0.007, JSON.stringify(marker));
+  assert.ok(Math.abs(marker.x - 0.25) < 0.007 && Math.abs(marker.y - 0.25) < 0.007, JSON.stringify(marker));
+  assert.equal(marker.direction, "down");
+  async function checkPreview(pointsUp) {
+    await layer.waitFor();
+    const { below, above } = await layer.evaluate((canvas, y) => {
+      const v = document.querySelector("#review-video");
+      const box = v.getBoundingClientRect();
+      const h = Math.min(box.width / v.videoWidth, box.height / v.videoHeight) * v.videoHeight;
+      const stage = canvas.getBoundingClientRect();
+      const tip = (box.y - stage.y + (box.height - h) / 2 + h * y) * canvas.height / stage.height;
+      const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let above = 0, below = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] > 200 && pixels[i + 1] > 150 && pixels[i + 2] < 120 && pixels[i + 3] > 200) {
+          if (Math.floor(i / 4 / canvas.width) > tip) below++;
+          else above++;
+        }
+      }
+      return { above, below };
+    }, marker.y);
+    assert.ok(pointsUp ? below > 3 && above === 0 : above > 3 && below === 0,
+      `Arrow body should be ${pointsUp ? "below" : "above"} the player (${above} above, ${below} below)`);
+  }
+  await checkPreview(false);
   await video.evaluate(v => { v.style.width = ""; });
   await page.locator("#review-close").click();
   await open();
   await page.locator("#show-marker").click();
   await layer.waitFor();
   assert.ok(Math.abs(await video.evaluate(v => v.currentTime) - 1) < 0.003, "Preview must seek to the exported 30 fps frame");
+  await page.locator("#place-marker").click();
+  for (let i = 0; i < 5; i++) await layer.press("Shift+ArrowUp");
+  assert.match(await page.locator("#marker-status").textContent(), /near the top edge/i);
+  await direction.selectOption("up");
+  await layer.press("Escape");
+  assert.equal(await direction.inputValue(), "down", "Cancel restores the saved direction");
+  assert.ok(await page.locator("#save-clip").isDisabled());
+  await direction.selectOption("up");
+  await checkPreview(true);
+  assert.deepEqual((await save()).highlight_marker, { ...marker, direction: "up" });
+  await page.locator("#review-close").click();
+  await open();
+  assert.equal(await direction.inputValue(), "up");
+  await page.locator("#show-marker").click();
+  await layer.waitFor();
   await page.locator("#place-marker").click();
   await layer.press("ArrowRight");
   await layer.press("Enter");
@@ -156,7 +199,7 @@ async function qualifyPlayerArrow(page, workspace, run, title) {
   assert.ok(Math.abs(duration - 8) < 0.04, `Player arrow highlight lasts ${duration}s`);
   // This camera points at a solid green fixture. Sample the middle of the arrow shaft.
   const px = Math.round(marker.x * 1279);
-  const py = Math.round(marker.y * 719) - 34;
+  const py = Math.round(marker.y * 719) + 34;
   const shaft = time => decode(output, time, ["-frames:v", "1", "-vf", `crop=4:4:${px - 2}:${py - 2},scale=1:1`, "-pix_fmt", "rgb24", "-threads", "1", "-f", "rawvideo"]);
   for (const time of [1.2, 2.8]) {
     const [r, g, b] = shaft(time);

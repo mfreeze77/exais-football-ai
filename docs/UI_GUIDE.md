@@ -92,6 +92,11 @@ press Enter to place it. Escape cancels placement. Choose **Save changes** to
 keep the arrow on this cut. **Show arrow** returns to its frame. **Replace
 arrow** and **Remove arrow** let you revise your choice.
 
+The arrow points down from above the player by default. Choose **Up** to point
+from below. You can change the direction of a placed arrow and save it at the
+same point and time. This also lets you keep the arrow visible when a player is
+near the top or bottom of the picture. Playlist exports use the saved direction.
+
 Each cut can have one arrow. The playlist highlight holds the marked frame for
 two seconds when its source timestamp falls at or after IN and before OUT.
 Moving the trim past the arrow keeps its position available if you widen the
