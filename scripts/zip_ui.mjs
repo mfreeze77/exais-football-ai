@@ -48,8 +48,21 @@ export async function verifyZipImport({ page, workspace, clips, run, python }) {
   await firstCard.getByText(/Likely field · North Practice Field/).waitFor();
   const mapURL = "https://www.openstreetmap.org/?mlat=38.9&mlon=-94.7#map=18/38.9/-94.7";
   assert.equal(await firstCard.getByRole("link", { name: /View GPS pin/ }).getAttribute("href"), mapURL);
+  const clipId = result.items.find(item => item.path.endsWith("Camera snap A.mp4")).clip_id;
+  const playback = url => url.pathname === `/api/clips/${clipId}/playback`;
+  await page.route(playback, route => route.fulfill({status: 422, json: {error: {code: "playback_timing"}}}));
+  await firstCard.getByRole("button", { name: `Review ${names[0]}`, exact: true }).click();
+  await page.locator("#video-error").waitFor();
+  const reportedStatus = await page.locator("#review-video").evaluate(v =>
+    performance.getEntriesByName(v.currentSrc, "resource").at(-1)?.responseStatus);
+  const message = await page.locator("#video-error p").textContent();
+  assert.match(message, reportedStatus === 422 ? /muted playback copy \(HTTP 422\)/ : /playback copy may be unavailable/);
+  await page.locator("#review-close").click();
+  await page.unroute(playback);
   await firstCard.getByRole("button", { name: `Review ${names[0]}`, exact: true }).click();
   await page.locator("#review-content").waitFor();
+  await page.waitForFunction(() => document.querySelector("#review-video").readyState >= 2);
+  assert.ok(await page.locator("#video-error").isHidden());
   assert.ok(await page.locator("#edit-mute-source").isChecked());
   assert.equal(await page.locator("#edit-game").inputValue(), gameId);
   await page.locator("#field-location-name").filter({hasText: "Likely GPS match · North Practice Field, Test Town"}).waitFor();
@@ -60,7 +73,6 @@ export async function verifyZipImport({ page, workspace, clips, run, python }) {
   if (await details.getAttribute("open") === null) await details.locator("summary").click();
   await page.locator("#camera-detail-list").getByText(/2025-09-21T12:34:56/).waitFor();
   await page.locator("#camera-detail-list").getByText(/38\.9, -94\.7/).waitFor();
-  const clipId = result.items.find(item => item.path.endsWith("Camera snap A.mp4")).clip_id;
   for (const muted of [false, true]) {
     await page.locator("#edit-mute-source").setChecked(muted);
     const saved = page.waitForResponse(r => r.url().endsWith(`/api/clips/${clipId}`) && r.request().method() === "PATCH");

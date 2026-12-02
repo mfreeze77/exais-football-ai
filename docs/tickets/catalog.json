@@ -2354,7 +2354,8 @@
       "source_refs": [],
       "evidence": [
         "Code revision `9b18acb` passed 264 Python tests in Linux Docker with Python 3.12.13 and FFmpeg 7.1.5. The isolated wheel and installed Docker workflow passed, backup verification succeeded, and the live app reported a healthy schema-4 catalog.",
-        "Firefox exercised saved clip mute, batch mute and unmute, and playlist sound mixing. Real media checks qualified silent working copies at camera timing offsets on FFmpeg 6.1 and 7.1, including delayed pictures and preserved final frames. Owner footage, live native Windows Kinovea and a physical microphone were unrun."
+        "Firefox exercised saved clip mute, batch mute and unmute, and playlist sound mixing. Real media checks qualified silent working copies at camera timing offsets on FFmpeg 6.1 and 7.1, including delayed pictures and preserved final frames. Owner footage, live native Windows Kinovea and a physical microphone were unrun.",
+        "Revision `cf8e6f6` qualified the partial-final-frame camera playback fix with generated MOVs and HTTP range playback. FFmpeg 6.1 and 7.1 preserved picture timing and source hashes for nine local recordings. Two previously rejected clips now serve verified silent copies at the original durations. The reported clip played in the desktop in-app browser. The Firefox workflow also exercised HTTP 422 reporting and recovery."
       ],
       "github_issue": {
         "number": 56,

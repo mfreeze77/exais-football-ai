@@ -88,3 +88,56 @@ def test_muted_video_only_receipt_has_stable_matroska_digest_after_cache_removal
     shutil.rmtree(first.parent)
     second, recreated = review_media(catalog, clip["id"], mute_source_audio=True)
     assert second == first and recreated == digest
+
+
+@pytest.mark.parametrize("encoder_clock", ["fps=30/1:force-cfr=1", "force-cfr=0"])
+def test_muted_mov_preserves_partial_final_picture(client, tmp_path, encoder_clock):
+    source = tmp_path / "partial-picture.mov"
+    # The camera edit ends at 0.98 s, between the last picture's presentation
+    # at 29/30 s and the end of a full 1/30 s frame. B frames reorder decode time.
+    # The bitstream clock determines whether the demuxer supplies a packet duration.
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=s=96x64:r=30:d=1",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=500:d=0.98",
+        "-c:v",
+        "libx264",
+        "-bf",
+        "1",
+        "-x264-params",
+        encoder_clock,
+        "-threads",
+        "1",
+        "-c:a",
+        "aac",
+        "-enc_time_base:v",
+        "1/30000",
+        "-video_track_timescale",
+        "30000",
+        "-fps_mode",
+        "passthrough",
+        "-bsf:v",
+        "setts=pts=PTS:dts=DTS:duration='min(DURATION,max(1,round(0.98/TB)-PTS))'",
+        source,
+    )
+    response = client.post(
+        "/api/imports",
+        data={"mute_source_audio": "true"},
+        files={"file": (source.name, source.read_bytes())},
+    )
+    assert response.status_code == 201, response.text
+    clip = response.json()["clip"]
+    assert clip["source_duration"] == pytest.approx(0.98, abs=0.001)
+    playback = client.get(clip["playback_url"], headers={"Range": "bytes=0-63"})
+    assert playback.status_code == 206, playback.content[:256]
+    path, _ = review_media(client.app.state.catalog, clip["id"])
+    assert not media.probe_video(path)["has_audio"]
+    assert media.probe_video(path)["duration"] == pytest.approx(0.98, abs=0.001)
+    original = probe_frame_timing(source)["timestamps"]
+    assert len(original) == 30
+    assert probe_frame_timing(path)["timestamps"] == pytest.approx(original, abs=0.001)
