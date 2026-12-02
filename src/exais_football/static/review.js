@@ -1,5 +1,5 @@
 import { api, upload, localURL, playbackURL } from "./api.js";
-import { $, $$, el, button, icon, iconButton, duration, friendly, dateLabel, fillSelect, toast, choose, isEditing } from "./ui.js";
+import { $, $$, el, button, icon, iconButton, duration, friendly, dateLabel, fillSelect, toast, choose, isEditing, externalLink, recordingMapLink } from "./ui.js";
 
 import { parseTags, formatTags } from "./tag-input.js";
 
@@ -112,6 +112,7 @@ export class ReviewController {
     $("#analysis-file").addEventListener("change", event => this.importAnalysis(event.target));
     $("#load-history").addEventListener("click", () => this.loadHistory());
     $("#read-camera-metadata").addEventListener("click", () => this.readCameraMetadata());
+    $("#look-up-field").addEventListener("click", () => this.lookUpField());
     this.dialog.addEventListener("keydown", event => this.keyboard(event));
   }
 
@@ -215,6 +216,8 @@ export class ReviewController {
       ["Source SHA-256", clip.source_sha256],
     ].forEach(([label, value]) => details.append(el("dt", "", label), el("dd", "", String(value ?? "—"))));
     this.renderCameraMetadata();
+    this.renderFieldLocation();
+    $("#field-lookup-status").textContent = "";
     $("#camera-metadata-status").textContent = "";
     this.updateSession();
     if (!$("#advanced-panel").hidden) this.loadAdvanced();
@@ -246,6 +249,47 @@ export class ReviewController {
     $("#read-camera-metadata").disabled = this.cameraReadToken === this.token;
   }
 
+  renderFieldLocation() {
+    const location = this.clip.field_location;
+    const field = location?.field;
+    let label = "This clip has no GPS coordinates.";
+    if (location?.status === "matched" && field) label = `Likely GPS match · ${field.name}${field.locality ? `, ${field.locality}` : ""}`;
+    else if (location?.status === "ambiguous") label = "Several fields are near this GPS position.";
+    else if (location) label = "No field matched this GPS position.";
+    $("#field-location-name").textContent = label;
+    const links = $("#field-location-links");
+    links.replaceChildren();
+    const map = recordingMapLink(location);
+    if (map) links.append(map);
+    const source = field && externalLink("Field source", field.source_url);
+    if (source) links.append(source);
+    $("#field-lookup-controls").hidden = location?.status !== "unknown";
+    $("#look-up-field").disabled = this.fieldLookupToken === this.token;
+  }
+
+  async lookUpField() {
+    if (this.clip?.field_location?.status !== "unknown" || this.fieldLookupToken === this.token) return;
+    const token = this.token;
+    this.fieldLookupToken = token;
+    const action = $("#look-up-field");
+    const status = $("#field-lookup-status");
+    action.disabled = true;
+    status.textContent = "Looking up nearby football fields…";
+    try {
+      const saved = await api(`/clips/${encodeURIComponent(this.clip.id)}/field-lookup`, { method: "POST", body: {} });
+      this.onSaved(saved);
+      if (this.token !== token || !this.dialog.open) return;
+      this.clip.field_location = saved.field_location;
+      this.renderFieldLocation();
+      status.textContent = saved.field_location?.status === "unknown" ? "Lookup complete. No field match found." : "Field lookup complete.";
+    } catch (error) {
+      if (this.token === token && this.dialog.open) status.textContent = `Field lookup unavailable. ${error.message}`;
+    } finally {
+      if (this.fieldLookupToken === token) this.fieldLookupToken = null;
+      if (this.token === token) action.disabled = false;
+    }
+  }
+
   async readCameraMetadata() {
     if (!this.clip || this.cameraReadToken === this.token) return;
     const token = this.token;
@@ -256,9 +300,13 @@ export class ReviewController {
     status.textContent = "Reading the original file…";
     try {
       const saved = await api(`/clips/${encodeURIComponent(this.clip.id)}/camera-metadata`, { method: "POST", body: {} });
+      this.onSaved(saved);
       if (this.token !== token || !this.dialog.open) return;
       this.clip.camera_metadata = saved.camera_metadata;
+      this.clip.field_location = saved.field_location;
       this.renderCameraMetadata();
+      this.renderFieldLocation();
+      $("#field-lookup-status").textContent = "";
       status.textContent = Object.keys(saved.camera_metadata || {}).length ? "Camera metadata read from the original." : "The original has no supported GPS or date tags.";
     } catch (error) {
       if (this.token === token && this.dialog.open) status.textContent = error.message;

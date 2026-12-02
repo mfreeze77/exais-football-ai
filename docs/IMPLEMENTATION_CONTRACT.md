@@ -12,7 +12,7 @@ Prefix `/api`. Errors: `{ "error": { "code": "machine_code", "message": "Human-r
 
 ### Clip object
 
-`id, title, game_id (nullable), phase (offense|defense|special_teams|other), review_status (new|review|approved|needs_work), favorite (bool), archived (bool), description, start_seconds, end_seconds, duration (selected interval), source_duration, source_sha256, original_filename, width, height, fps, has_audio, mute_source_audio, camera_metadata, tags (string[]), player_ids (string[]), version (int), created_at, updated_at, source_url, playback_url, thumbnail_url`.
+`id, title, game_id (nullable), phase (offense|defense|special_teams|other), review_status (new|review|approved|needs_work), favorite (bool), archived (bool), description, start_seconds, end_seconds, duration (selected interval), source_duration, source_sha256, original_filename, width, height, fps, has_audio, mute_source_audio, camera_metadata, field_location, tags (string[]), player_ids (string[]), version (int), created_at, updated_at, source_url, playback_url, thumbnail_url`.
 
 ### Core routes
 
@@ -94,3 +94,13 @@ Ingestion reads recognized tags from the original using bounded ffprobe output. 
 `GET` and `HEAD /api/clips/{id}/playback` serve study media for the saved audio choice, with byte-range support. `/api/clips/{id}/source` continues to serve the original. Muted native handoffs use distinct working copies and source-relative timing. Trim exports, packaged videos and overlays omit source audio when the frozen cut is muted. Playlist highlights retain their continuous stereo mix, supplying silence for the game sound on each muted segment. Music and narration retain their own mix settings.
 
 Muted study and native working copies preserve the original clock, duration and frame positions. When removing the original audio would shift a delayed first picture or shorten the file after the last picture, the working copy uses a generated silence track. Verification checks decoded silence and the visible-frame timestamps. New full-cut exports retain the final frames of delayed camera video. A change to the saved settings applies to subsequent exports.
+
+## GPS field lookup (EFA-053)
+
+Clip reads return a derived `field_location` alongside the embedded `camera_metadata`. Valid GPS yields `latitude`, `longitude`, `map_url`, `status` and `field`. The map link places a pin at the recorded camera coordinates. A single matching entry in the local field directory sets `status` to `matched` and supplies the field’s `name`, `locality` and `source_url`. With zero matches (`unknown`) or several possible matches (`ambiguous`), `field` is null. Missing GPS yields `field_location: null`.
+
+The lookup reads the local directory and requires no external request. Its result applies to existing clips and other cuts of the same original. Field names come from the directory. Camera coordinates and their tag provenance remain available in `camera_metadata`.
+
+`POST /api/clips/{id}/field-lookup` with `{}` runs an explicit nearby search for an `unknown` pin. The server sends a small search area around the clip’s GPS coordinates to OpenStreetMap, saves qualifying named American-football pitches to the local field directory and returns the refreshed clip. For any other pin state the endpoint returns the clip directly. An unavailable public lookup returns HTTP 503. Map data is attributed to [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+`POST /api/fields` accepts `{name, locality, latitude, longitude, radius_m, source_url}` for a verified venue. Supply the field’s coordinates, an integer matching radius of 10–150 metres and an HTTPS source URL. The optional locality defaults to an empty string. A new entry returns HTTP 201. An identical request returns the existing entry with HTTP 200. Conflicting details for the same name and coordinates return HTTP 409. The schema-5 SQLite catalog stores the directory and a full-library backup includes it.

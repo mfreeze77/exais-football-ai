@@ -21,7 +21,7 @@ from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
-from .db import SCHEMA, SCHEMA_VERSION, migrate_v4
+from .db import SCHEMA, SCHEMA_VERSION, migrate_v4, migrate_v5
 from .evolution import migrate_v3
 from .service import CatalogError, encode, file_sha256, now
 from .tagging import migrate_v2
@@ -339,7 +339,7 @@ def verify_catalog(database: Path) -> int:
         deadline = time.monotonic() + 30
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 10_000)
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in {1, 2, 3, 4}:
+        if not 1 <= version <= SCHEMA_VERSION:
             raise CatalogError(
                 "schema_unsupported", "Use a compatible application for this catalog schema", 409
             )
@@ -360,6 +360,8 @@ def verify_catalog(database: Path) -> int:
                 migrate_v3(reference)
             if version >= 4:
                 migrate_v4(reference)
+            if version >= 5:
+                migrate_v5(reference)
 
             def structure(connection):
                 return {

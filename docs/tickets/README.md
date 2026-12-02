@@ -23,7 +23,7 @@ Keep `status`, `evidence`, and `github_issue` aligned in the catalog and Markdow
 | Milestone | Tickets | Objective |
 | --- | --- | --- |
 | M1 | EFA-001–016 | Working local library, immutable originals, trim/labels/notes/search/playlists/export, integration adapters, qualification, and installable package. |
-| M2 | EFA-017–028, EFA-049–052 | Faster review, richer catalog operations, comparisons/annotations, versioned Kinovea reconciliation, playlist highlights, camera imports and clip audio choices. |
+| M2 | EFA-017–028, EFA-049–053 | Faster review, richer catalog operations, comparisons/annotations, versioned Kinovea reconciliation, playlist highlights, camera imports, clip audio choices and GPS field lookup. |
 | M3 | EFA-029–039 | Reproducible external CV, reviewed calibration, tracked artifacts, audio-preserving overlays, correction/identity decisions, and measured quality. |
 | M4 | EFA-040–048 | Desktop convenience, backup/restore, portable data, migration/storage hardening, scale, and release qualification. |
 
@@ -87,6 +87,7 @@ Current statuses and issue links live in each ticket body and the catalog so thi
 | [EFA-050](EFA-050.md) | Import ZIP archives directly into the local film library | M2 | P1 | EFA-003, EFA-014 |
 | [EFA-051](EFA-051.md) | Capture embedded recording time and GPS from source videos | M2 | P1 | EFA-002, EFA-003, EFA-014 |
 | [EFA-052](EFA-052.md) | Persist original-audio mute per clip and batch throughout study and exports | M2 | P1 | EFA-004, EFA-011, EFA-018, EFA-049 |
+| [EFA-053](EFA-053.md) | Identify nearby football fields and show a map for GPS-tagged clips | M2 | P1 | EFA-014, EFA-042, EFA-051 |
 
 ## Schemas and validation
 
