@@ -2403,6 +2403,90 @@
         "url": "https://github.com/mfreeze77/exais-football-ai/issues/58"
       },
       "body_path": "docs/tickets/EFA-053.md"
+    },
+    {
+      "id": "EFA-054",
+      "title": "Categorize film by player, recording day, field and home or away",
+      "milestone": "M2",
+      "priority": "P1",
+      "status": "implemented",
+      "area": "catalog",
+      "outcome": "Find a player's clips for a recording day or field and distinguish home and away games in the local library.",
+      "scope": [
+        "Combine human roster assignments with recording days from embedded camera metadata and field matches from saved GPS coordinates.",
+        "Let the owner select, replace or clear the library home field and reuse category filters in saved searches."
+      ],
+      "non_goals": [
+        "Inferring roster identity from filenames, GPS or player tracking is outside this ticket."
+      ],
+      "acceptance_checks": [
+        "Cards show human-assigned roster players and keep the recording day unknown when camera recording tags are absent.",
+        "Recording days use the calendar day written by the camera, including when its time-zone offset crosses midnight in UTC.",
+        "Home and away follow the configured field and its radius. Missing GPS, an unset home field and ambiguous matches involving home yield an unknown site.",
+        "The library combines player, recording day, field and site filters, including unknown options, before pagination. Saved searches preserve those choices.",
+        "Changing or clearing the saved home field updates existing clips. Schema migration assigns stable IDs to existing field entries."
+      ],
+      "dependencies": [
+        "EFA-004",
+        "EFA-024",
+        "EFA-051",
+        "EFA-053"
+      ],
+      "risks": [
+        "Crowd or sideline recording positions can fall outside the saved radius. Nearby fields can overlap."
+      ],
+      "source_refs": [],
+      "evidence": [
+        "Revision `845db38` passed 300 Python tests in Linux Docker with Python 3.12.13 and FFmpeg 7.1.5. Focused tests covered schema-5 migration, stable IDs, camera calendar dates, incomplete and overlapping venue data, combined filters and saved searches.",
+        "Firefox exercised the home field setting, clip labels and combined filters. The running library returned all nine roster-assigned clips across four recording days, including two home, six away and one without GPS. Source fingerprints, trim bounds, mute settings and playlist order matched the pre-upgrade readback."
+      ],
+      "github_issue": {
+        "number": 60,
+        "url": "https://github.com/mfreeze77/exais-football-ai/issues/60"
+      },
+      "body_path": "docs/tickets/EFA-054.md"
+    },
+    {
+      "id": "EFA-055",
+      "title": "Add a two-second freeze and player arrow to a playlist highlight",
+      "milestone": "M2",
+      "priority": "P1",
+      "status": "implemented",
+      "area": "media",
+      "outcome": "Identify the player to watch before motion resumes in a playlist highlight.",
+      "scope": [
+        "Save one manually placed arrow per cut at a chosen source time and picture position. Allow the reviewer to preview, replace or clear it.",
+        "Render the arrow during a two-second hold in the playlist MP4 and record the timing and placement in the export manifest."
+      ],
+      "non_goals": [
+        "Automatic player recognition and following players as they move are outside this ticket."
+      ],
+      "acceptance_checks": [
+        "The reviewer can place, preview, replace and remove the arrow on a source frame. Placement excludes the picture's letterbox bars.",
+        "The marker is versioned with the individual cut, survives reload, and stores a source-relative timestamp and normalized picture coordinates.",
+        "A marker inside the saved trim adds sixty marked frames at 30 fps. A marker outside the trim adds no hold. Playlist order and unmarked footage are preserved.",
+        "The hold silences game sound while music and coaching narration continue on the output timeline. Muted source clips stay muted.",
+        "The queued export snapshots each cut's marker and records the source clip ID, SHA-256, source time, coordinates and derived output interval."
+      ],
+      "dependencies": [
+        "EFA-004",
+        "EFA-049",
+        "EFA-052"
+      ],
+      "risks": [
+        "A manually placed arrow identifies the chosen point in one frame. A camera pan or a different trim can change the moment the reviewer wants to mark."
+      ],
+      "source_refs": [],
+      "evidence": [
+        "Revision `845db38` passed 300 Python tests in Linux Docker and both Firefox film-room workflows. Ruff, formatting, source and wheel builds, isolated installation and browser asset checks passed.",
+        "Real FFmpeg output on generated film showed the arrow on precisely 60 held frames at 30 fps, including portrait film. Decoded audio checks covered resumed source sound, source muting and continuous music and narration. Firefox exercised pointer and keyboard placement, revision saves, removal and download of the finished MP4.",
+        "The marker controls opened on an actual library clip. Placement on a specific athlete remains the reviewer's choice. Native Kinovea, a physical microphone and real-model inference were outside these checks."
+      ],
+      "github_issue": {
+        "number": 61,
+        "url": "https://github.com/mfreeze77/exais-football-ai/issues/61"
+      },
+      "body_path": "docs/tickets/EFA-055.md"
     }
   ]
 }

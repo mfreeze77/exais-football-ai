@@ -94,6 +94,85 @@ async function qualifyMicrophone(page, workspace) {
   console.log(`PASS Firefox recorded ${track.codec} (${track.format}), exported it and decoded audible narration after the offset`);
 }
 
+async function qualifyPlayerArrow(page, workspace, run, title) {
+  const video = page.locator("#review-video");
+  const layer = page.locator("#marker-layer");
+  const open = async () => {
+    await page.getByRole("button", { name: `Review ${title}`, exact: true }).click();
+    await page.locator("#review-dialog").getByRole("heading", { name: title, exact: true }).waitFor();
+    await page.waitForFunction(() => document.querySelector("#review-video").readyState >= 2);
+  };
+  const save = async () => {
+    const saved = page.waitForResponse(response => response.request().method() === "PATCH" && response.url().includes("/api/clips/"));
+    await page.locator("#save-clip").click();
+    const response = await saved;
+    assert.ok(response.ok(), await response.text());
+    await page.getByText("All changes saved", { exact: true }).waitFor();
+    return response.json();
+  };
+  await open();
+  await video.evaluate(async v => {
+    // A narrow video element exercises clicks on the letterbox and on the picture.
+    v.style.width = "60%";
+    const seek = new Promise(resolve => v.addEventListener("seeked", resolve, { once: true }));
+    v.currentTime = 1.02;
+    await seek;
+  });
+  await page.locator("#place-marker").click();
+  const box = await layer.boundingBox();
+  const picture = await video.evaluate(v => {
+    const rect = v.getBoundingClientRect();
+    const scale = Math.min(rect.width / v.videoWidth, rect.height / v.videoHeight);
+    const w = scale * v.videoWidth, h = scale * v.videoHeight;
+    return { x: rect.x + (rect.width - w) / 2, y: rect.y + (rect.height - h) / 2, w, h };
+  });
+  // Top center is in the black bar, even though it is inside the video element.
+  await layer.click({ position: { x: box.width / 2, y: 3 } });
+  assert.equal(await page.locator("#place-marker").textContent(), "Cancel placement");
+  await layer.click({ position: { x: picture.x - box.x + picture.w * 0.25, y: picture.y - box.y + picture.h * 0.75 } });
+  const { highlight_marker: marker } = await save();
+  assert.ok(Math.abs(marker.at_seconds - 1.02) < 0.003);
+  assert.ok(Math.abs(marker.x - 0.25) < 0.007 && Math.abs(marker.y - 0.75) < 0.007, JSON.stringify(marker));
+  await video.evaluate(v => { v.style.width = ""; });
+  await page.locator("#review-close").click();
+  await open();
+  await page.locator("#show-marker").click();
+  await layer.waitFor();
+  assert.ok(Math.abs(await video.evaluate(v => v.currentTime) - 1) < 0.003, "Preview must seek to the exported 30 fps frame");
+  await page.locator("#place-marker").click();
+  await layer.press("ArrowRight");
+  await layer.press("Enter");
+  await page.locator("#trim-end").fill("1");
+  assert.match(await page.locator("#marker-status").textContent(), /outside this trim/i);
+  await page.locator("#review-close").click();
+  await page.getByRole("button", { name: "Discard draft" }).click();
+  await page.getByRole("button", { name: "Export playlist", exact: true }).click();
+  const rows = page.locator("#highlight-clips li");
+  assert.match(await rows.first().textContent(), /Player arrow 00:01\.000 – 00:03\.000/);
+  assert.match(await rows.nth(1).textContent(), /Highlight 00:06\.000 – 00:08\.000/);
+  const output = path.join(workspace, "player-arrow-highlight.mp4");
+  await submitAndDownload(page, output);
+  const duration = Number(run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", output]));
+  assert.ok(Math.abs(duration - 8) < 0.04, `Player arrow highlight lasts ${duration}s`);
+  // This camera points at a solid green fixture. Sample the middle of the arrow shaft.
+  const px = Math.round(marker.x * 1279);
+  const py = Math.round(marker.y * 719) - 34;
+  const shaft = time => decode(output, time, ["-frames:v", "1", "-vf", `crop=4:4:${px - 2}:${py - 2},scale=1:1`, "-pix_fmt", "rgb24", "-threads", "1", "-f", "rawvideo"]);
+  for (const time of [1.2, 2.8]) {
+    const [r, g, b] = shaft(time);
+    assert.ok(r > 160 && g > 150 && b < 120, `Missing yellow arrow at ${time}s: ${r},${g},${b}`);
+  }
+  for (const time of [0.8, 3.2]) assert.ok(shaft(time)[0] < 80, `Arrow visible outside the pause at ${time}s`);
+  checkMix(output, 0.5, [550], []);
+  checkMix(output, 1.5, [], [550]);
+  checkMix(output, 3.5, [550], []);
+  await open();
+  await page.locator("#remove-marker").click();
+  assert.equal((await save()).highlight_marker, null);
+  await page.locator("#review-close").click();
+  console.log("PASS player arrow placement, keyboard edit, trim boundary, discard, removal and two-second MP4 hold");
+}
+
 export async function qualifyHighlightExport({ page, workspace, run, shot, clips, orderedTitles, fakeMic }) {
   const music = path.join(workspace, "generated-music.mp3");
   const voice = path.join(workspace, "generated-narration.wav");
@@ -131,4 +210,5 @@ export async function qualifyHighlightExport({ page, workspace, run, shot, clips
   checkMix(output, 5.7, [660, 1010], [440, 550, 1470]);
   console.log("PASS downloaded playlist MP4: ordered video cuts, preserved game sound, MP3 bed and timed narration");
   if (fakeMic) await qualifyMicrophone(page, workspace);
+  await qualifyPlayerArrow(page, workspace, run, orderedTitles[0]);
 }

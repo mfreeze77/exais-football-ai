@@ -17,6 +17,8 @@ This first milestone provides a working browser interface backed by Python, SQLi
 - Import MP4, MOV, M4V, MKV, AVI and WebM files individually or from nested folders in a camera ZIP. Each ZIP reports which files were imported, already in the library, ignored or failed.
 - Open a clip’s **Source details & keyboard controls** to see embedded GPS coordinates and camera date or time when available. **Read camera metadata** also works on clips already in the library.
 - Clips with GPS have a map link to the camera position. The film room shows a likely football field when the coordinates match a single entry in the library’s local field directory. You can ask the app to search OpenStreetMap for an unknown field.
+- Choose your home field in **Games & players**. Filter the library by player, the camera’s recording day, field, and home or away. Clips without a GPS pin show an unknown game site.
+- Open a clip in review to place an arrow on a player at a chosen moment. A playlist highlight holds that frame for two seconds while music and coaching narration continue.
 - Save a title, game, manually selected players, phase, review state, tags, favorites, and an archive state.
 - Review the source, loop a chosen interval, and save non-destructive in/out points.
 - Add source-timed coaching notes, inspect metadata history, and restore an earlier revision.

@@ -32,6 +32,12 @@ class PlayerCreate(Contract):
     position: Annotated[str, Field(max_length=64)] = ""
 
 
+class HighlightMarker(Contract):
+    at_seconds: Annotated[float, Field(strict=True, ge=0)]
+    x: Annotated[float, Field(strict=True, ge=0, le=1)]
+    y: Annotated[float, Field(strict=True, ge=0, le=1)]
+
+
 class ClipPatch(Contract):
     version: Annotated[int, Field(strict=True, ge=1)]
     title: Title | None = None
@@ -40,6 +46,7 @@ class ClipPatch(Contract):
     review_status: ReviewStatus | None = None
     favorite: bool | None = None
     mute_source_audio: bool | None = None
+    highlight_marker: HighlightMarker | None = None
     archived: bool | None = None
     description: Annotated[str, Field(max_length=10000)] | None = None
     start_seconds: Annotated[float, Field(ge=0)] | None = None
@@ -56,7 +63,7 @@ class ClipPatch(Contract):
 
     @model_validator(mode="after")
     def reject_null_updates(self):
-        for name in self.model_fields_set - {"game_id"}:
+        for name in self.model_fields_set - {"game_id", "highlight_marker"}:
             if getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         if self.player_ids is not None and len(set(self.player_ids)) != len(self.player_ids):

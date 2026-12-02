@@ -28,11 +28,49 @@ from .service import CatalogError
 from .workspace import run_bounded
 
 WIDTH, HEIGHT, FPS, SAMPLE_RATE = 1280, 720, 30, 48_000
+HOLD_FRAMES = 2 * FPS
 AUDIO_FORMATS = "mov,matroska,webm,mp3,wav,aiff,flac,ogg,aac"
 
 
 def cut_frame_count(start: float, end: float) -> int:
     return max(1, math.floor((end - start) * FPS + 0.5))
+
+
+def highlight_hold_frame(segment, frames):
+    marker = segment.get("highlight_marker")
+    if marker is None:
+        return None
+    if not isinstance(marker, dict):
+        raise MediaError("invalid_marker", "The highlight arrow is invalid.")
+    at, x, y = (_number(marker.get(k)) for k in ("at_seconds", "x", "y"))
+    if at is None or x is None or y is None or not (0 <= x <= 1 and 0 <= y <= 1):
+        raise MediaError("invalid_marker", "The highlight arrow needs a time and screen position.")
+    start, end = segment["start_seconds"], segment["end_seconds"]
+    if not start <= at < end:
+        return None
+    return min(frames - 1, math.floor((at - start) * FPS + 1e-9))
+
+
+def _write_arrow(path):
+    """A transparent RGBA arrow with a dark outline. PAM needs no font or drawing library."""
+    if path.exists():
+        return
+
+    def inside(x, y):
+        return 0 <= y <= 50 and abs(x - 16) <= (4 if y < 29 else 16 * (50 - y) / 21)
+
+    pixels = bytearray(
+        b"P7\nWIDTH 33\nHEIGHT 51\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+    )
+    for y in range(51):
+        for x in range(33):
+            if not inside(x, y):
+                pixels.extend((0, 0, 0, 0))
+            elif all(inside(x + dx, y + dy) for dx, dy in ((2, 0), (-2, 0), (0, 2), (0, -2))):
+                pixels.extend((255, 218, 50, 255))
+            else:
+                pixels.extend((23, 23, 23, 255))
+    path.write_bytes(pixels)
 
 
 def _audio_options():
@@ -134,7 +172,7 @@ def _check_cancel(cancel):
         raise CatalogError("job_cancelled", "The owner cancelled this highlight export", 409)
 
 
-def _encode_cut(source, info, start, end, frames, target, cancel, mute_source_audio):
+def _encode_cut(source, info, start, end, frames, target, cancel, segment, hold_frame):
     # Keep keyframe preroll so a frame already on screen at the in-point can
     # still be sampled, even when a variable-rate source has a long hold.
     # Seeking the demuxer, even to 0, can jump to a late first video keyframe and
@@ -146,11 +184,13 @@ def _encode_cut(source, info, start, end, frames, target, cancel, mute_source_au
     audio_end = math.ceil((end - seek) * SAMPLE_RATE - 1e-7)
     scale = (
         f"scale=w='max(2,2*trunc(min({WIDTH},{HEIGHT}*dar)/2))':"
-        f"h='max(2,2*trunc(min({HEIGHT},{WIDTH}/dar)/2))',setsar=1,pad={WIDTH}:{HEIGHT}:"
-        "(ow-iw)/2:(oh-ih)/2,format=yuv420p"
+        f"h='max(2,2*trunc(min({HEIGHT},{WIDTH}/dar)/2))',setsar=1"
     )
     if end <= info["video_delay"]:
-        video = f"color=black:s={WIDTH}x{HEIGHT}:r={FPS},trim=end_frame={frames},format=yuv420p[v]"
+        video = (
+            f"color=black:s=2x2:r={FPS},setsar={info['width']}/{info['height']}:max=32768,"
+            f"trim=end_frame={frames},{scale}"
+        )
     else:
         select = f"trim=end={end - seek:.9f}"
         if start < info["video_delay"]:
@@ -163,16 +203,60 @@ def _encode_cut(source, info, start, end, frames, target, cancel, mute_source_au
             f"[0:{info['video_index']}]{select},"
             f"setpts=PTS-{round((start - seek) * 1_000_000)},tpad=stop_mode=clone:stop_duration=1,"
             f"fps={FPS}:start_time=0:round=up,trim=end_frame={frames},"
-            f"setpts=PTS-STARTPTS,{scale}[v]"
+            f"setpts=PTS-STARTPTS,{scale}"
         )
-    if info["has_audio"] and not mute_source_audio:
+    extra_input = []
+    if hold_frame is not None:
+        marker = segment["highlight_marker"]
+        x, y = float(marker["x"]), float(marker["y"])
+        arrow = target.parent / "arrow.pam"
+        _write_arrow(arrow)
+        extra_input = [
+            "-protocol_whitelist",
+            "file",
+            "-f",
+            "image2",
+            "-pattern_type",
+            "none",
+            "-c:v",
+            "pam",
+            "-i",
+            str(arrow),
+        ]
+        direction = "vflip" if y < 0.5 else "null"
+        top = f"(main_h-1)*{y:.12f}" + ("" if y < 0.5 else "-(overlay_h-1)")
+        # Open a gap after the picked picture. CFR sampling holds it across the gap.
+        # Padding also supplies that hold when the marker is on the final picture.
+        video += (
+            f",settb=1/{FPS},setpts='N+{HOLD_FRAMES}*gt(N,{hold_frame})',"
+            f"tpad=stop_mode=clone:stop={HOLD_FRAMES},fps={FPS},"
+            f"trim=end_frame={frames + HOLD_FRAMES}[held];"
+            f"[1:v]{direction}[arrow];[held][arrow]overlay=x='(main_w-1)*{x:.12f}-(overlay_w-1)/2':"
+            f"y='{top}':enable='between(n,{hold_frame},{hold_frame + HOLD_FRAMES - 1})'"
+        )
+    video += f",pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2,format=yuv420p[v]"
+    if info["has_audio"] and not segment.get("mute_source_audio", False):
         audio = (
             f"[0:a:0]aresample={SAMPLE_RATE}:async=1:first_pts=0,"
             f"aformat=channel_layouts=stereo,apad,atrim=start_sample={audio_start}:"
             f"end_sample={audio_end},asetpts=N/SR/TB,apad=whole_len={samples},"
-            f"atrim=end_sample={samples}[a]"
+            f"atrim=end_sample={samples}"
         )
+        if hold_frame == 0:
+            audio += f",adelay={HOLD_FRAMES * (SAMPLE_RATE // FPS)}S:all=1"
+        elif hold_frame is not None:
+            split = hold_frame * (SAMPLE_RATE // FPS)
+            audio += (
+                f",asplit[pre][post];[pre]atrim=end_sample={split},asetpts=N/SR/TB[left];"
+                f"[post]atrim=start_sample={split},asetpts=N/SR/TB[right];"
+                f"anullsrc=r={SAMPLE_RATE}:cl=stereo,"
+                f"atrim=end_sample={HOLD_FRAMES * (SAMPLE_RATE // FPS)}[silent];"
+                "[left][silent][right]concat=n=3:v=0:a=1"
+            )
+        audio += "[a]"
     else:
+        if hold_frame is not None:
+            samples += HOLD_FRAMES * (SAMPLE_RATE // FPS)
         audio = f"anullsrc=r={SAMPLE_RATE}:cl=stereo,atrim=end_sample={samples}[a]"
     run_bounded(
         [
@@ -185,6 +269,7 @@ def _encode_cut(source, info, start, end, frames, target, cancel, mute_source_au
             f"{end - seek + 1:.9f}",
             "-i",
             str(source),
+            *extra_input,
             "-filter_complex",
             video + ";" + audio,
             "-map",
@@ -399,17 +484,9 @@ def render_highlight(
         if start is None or end is None or not 0 <= start < end <= info["duration"] + 0.000001:
             raise MediaError("invalid_trim", "A highlight interval is outside its source video.")
         frames = cut_frame_count(start, end)
-        timeline.append(
-            (
-                source,
-                segment["clip_id"],
-                start,
-                end,
-                frames,
-                segment.get("mute_source_audio", False),
-            )
-        )
-        total_frames += frames
+        hold_frame = highlight_hold_frame(segment, frames)
+        timeline.append((source, segment, start, end, frames, hold_frame))
+        total_frames += frames + (HOLD_FRAMES if hold_frame is not None else 0)
     duration = total_frames / FPS
     if duration > MAX_DURATION_SECONDS:
         raise MediaError("highlight_too_long", "The highlight exceeds the local duration limit.")
@@ -422,23 +499,33 @@ def render_highlight(
         root = Path(temporary)
         cuts, manifest = [], []
         elapsed_frames = 0
-        for i, (source, clip_id, start, end, frames, mute_source_audio) in enumerate(timeline):
+        for i, (source, segment, start, end, frames, hold_frame) in enumerate(timeline):
             stage(f"rendering_cut_{i + 1}_of_{len(timeline)}")
             digest, info = sources[source]
             path = root / f"cut{i}.mov"
-            _encode_cut(source, info, start, end, frames, path, cancel, mute_source_audio)
+            _encode_cut(source, info, start, end, frames, path, cancel, segment, hold_frame)
+            arrow_freeze = None
+            if hold_frame is not None:
+                arrow_freeze = {
+                    **segment["highlight_marker"],
+                    "source_sample_seconds": start + hold_frame / FPS,
+                    "output_start_seconds": (elapsed_frames + hold_frame) / FPS,
+                    "output_end_seconds": (elapsed_frames + hold_frame + HOLD_FRAMES) / FPS,
+                }
+                frames += HOLD_FRAMES
             timing = _verify_timing(path, frames, "pcm_s16le", cancel)
             cuts.append((path, timing["frames"]))
             manifest.append(
                 {
-                    "clip_id": clip_id,
+                    "clip_id": segment["clip_id"],
                     "source_sha256": digest,
                     "start_seconds": start,
                     "end_seconds": end,
                     "output_start_seconds": elapsed_frames / FPS,
                     "output_end_seconds": (elapsed_frames + timing["frames"]) / FPS,
                     "source_has_audio": info["has_audio"],
-                    "mute_source_audio": mute_source_audio,
+                    "mute_source_audio": segment.get("mute_source_audio", False),
+                    "arrow_freeze": arrow_freeze,
                 }
             )
             elapsed_frames += timing["frames"]

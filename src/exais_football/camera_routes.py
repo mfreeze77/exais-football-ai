@@ -5,23 +5,72 @@ from uuid import UUID
 from fastapi import APIRouter, Response
 from pydantic import ValidationError
 
-from .field_locations import FieldReference, store_field
+from .field_locations import RECORDING_DAY_SQL, FieldReference, store_field
 from .field_lookup import discover_mapped_fields
 from .media import probe_video
-from .models import EmptyRequest
+from .models import Contract, EmptyRequest
 from .service import CatalogError, encode, file_sha256
 from .workspace import managed_path
 
 
+class HomeFieldChoice(Contract):
+    field_id: UUID | None
+
+
+def film_categories(db):
+    home = db.execute("SELECT field_id FROM film_home_field WHERE singleton=1").fetchone()
+    return {
+        "home_field_id": home[0] if home else None,
+        "fields": [
+            dict(row)
+            for row in db.execute(
+                "SELECT id,name,locality FROM football_fields ORDER BY name,locality,id"
+            )
+        ],
+        "recording_days": [
+            row[0]
+            for row in db.execute(
+                f"SELECT DISTINCT {RECORDING_DAY_SQL} AS recording_day FROM assets a "
+                "WHERE recording_day IS NOT NULL ORDER BY recording_day DESC"
+            )
+        ],
+    }
+
+
 def router(catalog) -> APIRouter:
     api = APIRouter(prefix="/api")
+
+    @api.get("/film-categories")
+    def get_categories():
+        with catalog.db.connection() as db:
+            return film_categories(db)
+
+    @api.put("/film-categories/home")
+    def set_home_field(body: HomeFieldChoice):
+        with catalog.db.connection(write=True) as db:
+            if body.field_id is None:
+                db.execute("DELETE FROM film_home_field WHERE singleton=1")
+            else:
+                field_id = str(body.field_id)
+                if not db.execute(
+                    "SELECT id FROM football_fields WHERE id=?", (field_id,)
+                ).fetchone():
+                    raise CatalogError("unknown_field", "Choose a field saved in this library", 404)
+                db.execute(
+                    "INSERT INTO film_home_field VALUES(1,?) ON CONFLICT(singleton) "
+                    "DO UPDATE SET field_id=excluded.field_id",
+                    (field_id,),
+                )
+            return film_categories(db)
 
     @api.post("/fields", status_code=201)
     def register_field(body: FieldReference, response: Response):
         with catalog.db.connection(write=True) as db:
             field, created = store_field(db, body)
             if not created:
-                if field != body.model_dump(mode="json"):
+                if {key: value for key, value in field.items() if key != "id"} != body.model_dump(
+                    mode="json"
+                ):
                     raise CatalogError(
                         "field_conflict", "This field already has a different saved reference", 409
                     )

@@ -43,6 +43,7 @@ from .models import (
 from .playback_media import bind_native_copy, native_copy_binding, review_media
 from .service import Catalog, CatalogError, file_sha256
 from .storage import LeasedFileResponse
+from .study_models import FieldFilter, GameSite, RecordingDay
 from .taxonomy_routes import router as taxonomy_router
 from .workspace import workspace_lock
 from .zip_import import ZipProgress, import_zip
@@ -328,6 +329,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         q: str = Query("", max_length=240),
         game_id: UUID | None = None,
         player_id: UUID | None = None,
+        recording_day: RecordingDay | None = None,
+        field_id: FieldFilter | None = None,
+        game_site: GameSite | None = None,
         tag: str | None = Query(None, max_length=64),
         phase: Phase | None = None,
         review_status: ReviewStatus | None = None,
@@ -340,6 +344,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             q=q,
             game_id=str(game_id) if game_id else None,
             player_id=str(player_id) if player_id else None,
+            recording_day=recording_day,
+            field_id=field_id,
+            game_site=game_site,
             tag=tag,
             phase=phase,
             review_status=review_status,

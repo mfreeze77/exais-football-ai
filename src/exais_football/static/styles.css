@@ -116,8 +116,8 @@
   .search-field kbd { position: absolute; right: 12px; pointer-events: none; }
   .filter-field { max-width: 172px; flex: 0 1 172px; }
   .filter-field select { min-height: 42px; background: var(--surface); font-size: 11px; }
-  .extra-filters { display: flex; gap: 13px; align-items: flex-end; padding: 17px; margin: -8px 0 23px; border: 1px solid var(--line-soft); border-radius: 8px; background: #141b1e; }
-  .extra-filters label { max-width: 240px; flex: 1; }
+  .extra-filters { display: flex; flex-wrap: wrap; gap: 13px; align-items: flex-end; padding: 17px; margin: -8px 0 23px; border: 1px solid var(--line-soft); border-radius: 8px; background: #141b1e; }
+  .extra-filters label { min-width: 0; max-width: 100%; flex: 1 1 170px; }
   .extra-filters label>span { display: block; margin-bottom: 6px; font-size: 10px; color: var(--muted); }
   .playlist-description { margin-bottom: 20px; }
   .clip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 22px 18px; }
@@ -198,6 +198,8 @@
   .field-link .icon { width: 11px; height: 11px; }
   .clip-card h3 { font-size: 13px; letter-spacing: -.01em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.5; }
   .clip-game { margin-top: 5px; color: var(--subtle); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clip-recording, .clip-players { margin: 5px 0 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .clip-players { color: var(--text); }
   .clip-tags { display: flex; gap: 5px; margin-top: 13px; min-height: 23px; overflow: hidden; }
   .tag { display: inline-flex; min-width: 0; align-items: center; padding: 3px 6px; background: #ffffff05; border: 1px solid #354148; border-radius: 4px; color: #a4b2b8; font-size: 9px; line-height: 1.3; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tag-empty { color: #63737b; border-color: transparent; background: transparent; padding-left: 0; }
@@ -240,6 +242,8 @@
   .field-help { font-size: 10px; color: var(--muted); font-weight: 400; line-height: 1.65; }
   .field-error { font-size: 11px; color: var(--danger); font-weight: 400; }
   .manage-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 35px; }
+  .home-field-setting { display: grid; gap: 7px; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line-soft); }
+  .home-field-setting select { max-width: 100%; }
   .manage-layout h3 { margin-bottom: 18px; }
   .catalog-list { display: grid; gap: 10px; margin-top: 23px; max-height: 190px; overflow-y: auto; }
   .catalog-row { display: flex; gap: 10px; align-items: center; border-top: 1px solid var(--line-soft); padding-top: 9px; }
@@ -288,7 +292,10 @@
   .review-layout { display: grid; grid-template-columns: minmax(0, 1fr) 355px; overflow: auto; min-height: 0; }
   .review-main { padding: 23px; min-width: 0; overflow-y: auto; }
   .video-stage { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; background: #030608; border-radius: 8px; border: 1px solid #2a343a; overflow: hidden; }
-  .video-stage video { width: 100%; height: 100%; max-height: 52vh; outline: none; }
+  .video-stage video { width: 100%; height: 100%; max-height: 52vh; object-fit: contain; object-position: center; outline: none; }
+  #marker-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #marker-layer.placing { pointer-events: auto; cursor: crosshair; touch-action: manipulation; }
+  #marker-layer:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
   .video-error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 9px; padding: 25px; background: #071014; text-align: center; }
   .video-error>.icon { width: 28px; height: 28px; color: var(--subtle); margin-bottom: 8px; }
   .video-error strong { font-size: 13px; }.video-error p { color: var(--muted); font-size: 11px; max-width: 300px; }
@@ -315,6 +322,10 @@
   .trim-arrow { color: var(--subtle); align-self: center; margin-top: -10px; }
   .trim-panel>.field-help { margin-top: 12px; font-size: 9px; }
   .trim-panel>.field-error { margin-top: 7px; }
+  .marker-panel { margin-top: 18px; }
+  .marker-panel h3 { font-size: 13px; }
+  .marker-panel p { margin-top: 5px; font-size: 11px; color: var(--muted); }
+  .marker-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .source-details { margin-top: 19px; padding: 10px 0 0; }
   .review-location { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 12px; }
   .review-location h3 { color: var(--muted); font-size: 11px; font-weight: 600; }
