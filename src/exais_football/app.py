@@ -22,6 +22,8 @@ from starlette.exceptions import HTTPException
 from . import __version__, cv_environment, cv_routes
 from .config import InstanceLock, Settings
 from .cv_jobs import register_cv
+from .highlights import AUDIO_LIMIT
+from .highlights import router as highlight_router
 from .integrations import football_cv, kinovea
 from .jobs import ExportJobs
 from .media import MediaError, media_capabilities
@@ -118,6 +120,8 @@ class LocalGuard:
         limit = 256 * 1024
         if path == "/api/imports":
             limit = self.max_upload_bytes + 1024**2
+        elif path.startswith("/api/playlists/") and path.endswith("/exports"):
+            limit = 2 * min(AUDIO_LIMIT, self.max_upload_bytes) + 1024**2
         elif path.endswith("/snapshots"):
             limit = 12 * 1024**2
         elif path.startswith("/api/cv/clips/") and path.endswith("/runs"):
@@ -199,6 +203,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     app.include_router(taxonomy_router(catalog))
+    app.include_router(highlight_router(catalog, work))
     app.state.instance_id = str(uuid4())
     app.state.catalog, app.state.jobs = catalog, jobs
     app.state.work = work

@@ -12,6 +12,7 @@
  * and KEEP_UI_ARTIFACTS=1 are optional. Dependencies are not app requirements.
  */
 import assert from "node:assert/strict";
+import { qualifyHighlightExport } from "./highlight_ui.mjs";
 import { qualifyTaxonomy } from "./taxonomy_ui.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -86,11 +87,16 @@ function passed(message) { console.log(`PASS ${message}`); }
 
 try {
   // Check browser availability before starting a server or generating fixtures.
-  browser = await playwright[browserName].launch({ headless: true, timeout: 25000, ...(process.env.UI_BROWSER_EXECUTABLE ? { executablePath: process.env.UI_BROWSER_EXECUTABLE } : {}) });
+  browser = await playwright[browserName].launch({ headless: true, timeout: 25000,
+    ...(browserName === "firefox" ? { firefoxUserPrefs: { "media.navigator.streams.fake": true, "media.navigator.permission.disabled": true } } : {}),
+    ...(process.env.UI_BROWSER_EXECUTABLE ? { executablePath: process.env.UI_BROWSER_EXECUTABLE } : {}) });
   workspace = await mkdtemp(path.join(tmpdir(), "exais-ui-smoke-"));
   const clips = [path.join(workspace, "synthetic-release.mp4"), path.join(workspace, "synthetic-coverage.mp4")];
   for (const [index, target] of clips.entries()) {
-    run("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", index ? "color=c=0x173c2a:s=320x180:r=30" : "testsrc2=size=320x180:rate=30", "-f", "lavfi", "-i", `sine=frequency=${440 + index * 110}:sample_rate=48000`, "-t", "4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "aac", "-shortest", target]);
+    // The selected 0.5–2.5 s cut contains 660 Hz. Its discarded ends contain 440 Hz.
+    const tone = index ? "sine=frequency=550:sample_rate=48000"
+      : "aevalsrc=0.12*sin(2*PI*t*(440+220*between(t\\,0.5\\,2.5))):s=48000";
+    run("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", index ? "color=c=0x173c2a:s=320x180:r=30" : "testsrc2=size=320x180:rate=30", "-f", "lavfi", "-i", tone, "-t", "4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-threads", "1", "-c:a", "aac", "-shortest", target]);
   }
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
@@ -241,6 +247,8 @@ try {
   await page.locator('#playlist-form input[name="title"]').fill("Release session");
   await page.locator('#playlist-form button[type="submit"]').click();
   await hidden("#playlist-dialog");
+  await visible("#export-playlist");
+  assert.ok(await page.locator("#export-playlist").isDisabled(), "An empty playlist offered an export");
   await page.locator("#add-to-playlist").click();
   await page.locator(".picker-row").first().waitFor();
   await page.locator(".picker-row").filter({ hasText: title }).locator("input").check();
@@ -262,6 +270,7 @@ try {
   await until(async () => (await page.locator("#review-title").textContent()) === title, "Session next clip failed");
   await closeReview();
   passed("favorites, note search, playlist selection across search, ordering, sequential review");
+  await qualifyHighlightExport({ page, workspace, run, shot, clips, orderedTitles: [second.title, title], fakeMic: browserName === "firefox" });
 
   await page.locator('[data-view="library"]').click();
   await page.getByRole("button", { name: `Review ${title}`, exact: true }).click();

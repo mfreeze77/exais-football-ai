@@ -133,6 +133,18 @@ audio when the source has an audio track. Your original remains unchanged. These
 exports contain the selected video and audio; coaching-note text and imported
 KVA drawings are not burned into them.
 
+## Export a playlist highlight
+
+1. Save the in and out points on each play. Open a playlist, arrange its clips with the arrows, and select **Export playlist**.
+2. Review the cuts in order. Each entry shows its time in the highlight and its original film time.
+3. For a music bed, choose an MP3 or another supported audio file. Music starts with the first play and repeats if the track is shorter than the highlight.
+4. To add coaching tips, choose a voiceover file or select **Record voiceover** and allow microphone access. Stop and listen to the take. You can discard it or record again. Set the narration start in seconds on the highlight timeline. Narration plays once and ends when the recording or the highlight ends.
+5. Set the original sound, music and voiceover volumes. Their starting levels are 100%, 25% and 100%. Set a level to zero to mute it. Submit the export and open **Exports** to download the finished MP4. You can return here after reloading the app.
+
+The renderer fits each cut into a 1280 × 720 picture at 30 frames per second, keeping its aspect ratio. Each cut lasts at least one frame. The first audio stream of each source supplies game sound, and silent plays get a silent bed. The final mix is stereo AAC. FFmpeg runs locally. The catalog retains uploaded audio and microphone takes submitted for export, along with the output and its source timing. Full-library backup includes these files.
+
+Music and voice files each have a 64 MiB limit, or the configured upload limit when it is smaller. The recording controls need a compatible browser and microphone permission at the local film-room address. Recording includes an audio preview. You can also supply narration recorded elsewhere.
+
 ## Advanced review integrations
 
 ### Kinovea

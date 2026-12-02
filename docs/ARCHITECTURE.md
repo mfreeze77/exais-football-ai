@@ -62,7 +62,7 @@ The application's authoritative timeline is the imported source timeline. All ed
 
 `source_time = selected_start_seconds + exported_time`
 
-This relation assumes an ordinary rate-preserving trim. Later speed changes, freezes, concatenations, proxies, or timestamp remapping require an explicit piecewise transform, not silent reuse of this simple formula.
+This relation describes a single rate-preserving trim. Playlist highlight exports retain an ordered segment map with clip ID, source SHA-256, source in/out points, and start/end on the output timeline. Each cut is rendered at 30 fps with a one-frame minimum. Source timing on a highlight must be looked up in its segment map. Music starts at output time zero and narration uses its own offset on that timeline.
 
 For planned CV artifacts, pixel boxes must identify their source dimensions, orientation/crop transform, and frame/timestamp basis. Field coordinates must identify units, origin, and calibration revision. A box from a resized proxy is not directly usable on the original. Variable-frame-rate videos require presentation timestamps before precise overlays or frame stepping can be qualified.
 

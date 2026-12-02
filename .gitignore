@@ -20,6 +20,14 @@ artifacts/
 *.avi
 *.webm
 *.m4v
+*.mp3
+*.wav
+*.m4a
+*.ogg
+*.aac
+*.flac
+*.aiff
+*.audio
 *.kva
 *.log
 .DS_Store

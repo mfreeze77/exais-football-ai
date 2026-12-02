@@ -119,8 +119,14 @@ def register_artifact(catalog, kind: str, clip_id: str | None, path: Path, manif
     """Register an already atomically published, UUID-named large media artifact."""
     relative = path.relative_to(catalog.settings.data_dir).as_posix()
     managed_path(catalog.settings.data_dir, relative)
-    artifact_id = str(uuid4())
     digest = file_sha256(path)
+    with catalog.db.connection(write=True) as connection:
+        return record_artifact(connection, kind, clip_id, relative, digest, manifest)
+
+
+def record_artifact(connection, kind, clip_id, relative, digest, manifest):
+    """Record verified bytes as part of the caller's transaction."""
+    artifact_id = str(uuid4())
     manifest = {
         **manifest,
         "artifact_id": artifact_id,
@@ -128,15 +134,11 @@ def register_artifact(catalog, kind: str, clip_id: str | None, path: Path, manif
         "kind": kind,
         "created_at": now(),
     }
-    with catalog.db.connection(write=True) as connection:
-        connection.execute(
-            (
-                "INSERT INTO "
-                "artifact_records(id,kind,clip_id,path,sha256,manifest"
-                ",created_at) VALUES(?,?,?,?,?,?,?)"
-            ),
-            (artifact_id, kind, clip_id, relative, digest, encode(manifest), now()),
-        )
+    connection.execute(
+        "INSERT INTO artifact_records(id,kind,clip_id,path,sha256,manifest,created_at) "
+        "VALUES(?,?,?,?,?,?,?)",
+        (artifact_id, kind, clip_id, relative, digest, encode(manifest), manifest["created_at"]),
+    )
     return {
         "id": artifact_id,
         "kind": kind,

@@ -3,6 +3,7 @@ import { $, $$, el, icon, button, iconButton, duration, filmTime, friendly, date
 import { ReviewController } from "./review.js";
 import { StudyTools } from "./study-ui.js";
 import { TaxonomyManager } from "./taxonomy.js";
+import { PlaylistExport } from "./playlist-export.js";
 
 const state = {
   games: [], players: [], tags: [], playlists: [], clips: [], total: 0,
@@ -37,6 +38,12 @@ const studyTools = new StudyTools({
   catalog: () => state, filters: () => filterValues(), review,
   onChanged: async () => { await Promise.all([loadCatalogs(), loadClips(), loadStats(), loadTags()]); },
 });
+const playlistExport = new PlaylistExport(job => {
+  state.jobs.set(job.id, job);
+  renderJobs();
+  $("#jobs-dialog").showModal();
+  schedulePolling();
+}, () => state.health?.max_upload_bytes);
 $("#open-study-tools").addEventListener("click", () => studyTools.open());
 $("#review-study-tools").addEventListener("click", () => studyTools.open(review.clip?.id));
 
@@ -134,6 +141,7 @@ async function loadClips({ append = false } = {}) {
       $("#playlist-description").textContent = playlist.description || "Drag-free ordering: use the arrows below each clip to set the session sequence.";
       $("#playlist-description").hidden = false;
       $("#play-playlist").disabled = !state.clips.length;
+      $("#export-playlist").disabled = !state.clips.length;
     } else {
       const response = await api(`/clips?${queryString({ ...filterValues(), limit: 60, offset: append ? state.clips.length : 0 })}`, { signal: state.abort.signal });
       if (token !== state.requestToken) return;
@@ -279,6 +287,8 @@ async function setView(view, playlistId = null) {
   $("#filter-status").disabled = view === "review";
   $("#playlist-description").hidden = view !== "playlist";
   $("#play-playlist").hidden = view !== "playlist";
+  $("#export-playlist").hidden = view !== "playlist";
+  $("#export-playlist").disabled = true;
   $("#add-to-playlist").hidden = view !== "playlist";
   $("#library-stats").hidden = view === "playlist";
   renderPlaylistNav();
@@ -549,8 +559,10 @@ function removePlaylistClip(id) {
 }
 
 async function loadJobs() {
-  const jobs = await api("/jobs");
-  jobs.forEach(job => state.jobs.set(job.id, job));
+  const [clipJobs, workJobs] = await Promise.all([api("/jobs"), api("/work?kind=playlist_highlight")]);
+  for (const job of [...clipJobs, ...workJobs.filter(item => item.kind === "playlist_highlight")]) {
+    state.jobs.set(job.id, job);
+  }
   renderJobs();
 }
 
@@ -563,22 +575,26 @@ function renderJobs() {
   $("#jobs-count").hidden = !pending;
   const list = $("#jobs-list");
   list.replaceChildren();
-  if (!jobs.length) list.append(el("p", "muted", "No exports yet. Open a clip, set its range, and choose Export selection."));
+  if (!jobs.length) list.append(el("p", "muted", "No exports yet. Export a selection from clip review or choose Export playlist from a playlist."));
   jobs.forEach(job => {
+    const highlight = job.kind === "playlist_highlight";
     const row = el("article", "job-row");
+    row.dataset.jobId = job.id;
     row.append(icon(job.status === "failed" ? "warning" : "download"));
     const content = el("div", "job-body");
     const clip = state.clipMap.get(job.clip_id);
-    content.append(el("strong", "", clip?.title || job.provenance?.title || "Exported clip"));
-    content.append(el("p", "muted", `Saved version ${job.clip_version} · ${dateLabel(job.created_at)}`));
+    content.append(el("strong", "", highlight ? job.snapshot?.playlist_title || "Playlist highlight" : clip?.title || job.provenance?.title || "Exported clip"));
+    const description = highlight ? "Playlist highlight" : `Saved version ${job.clip_version}`;
+    content.append(el("p", "muted", `${description} · ${dateLabel(job.created_at)}`));
     const status = el("span", "job-status");
     if (["queued", "running"].includes(job.status)) status.append(el("span", "spinner"));
     status.append(document.createTextNode(friendly(job.status)));
+    if (highlight && job.status === "running" && job.stage) status.append(document.createTextNode(` · ${job.stage.replaceAll("_", " ")}`));
     content.append(status);
-    if (job.error) content.append(el("p", "job-error", typeof job.error === "string" ? job.error : job.error.message || "Export failed. Try again from the clip."));
+    if (job.error) content.append(el("p", "job-error", typeof job.error === "string" ? job.error : job.error.message || "Export failed."));
     row.append(content);
     if (job.status === "complete") {
-      const url = localURL(job.download_url || `/api/jobs/${encodeURIComponent(job.id)}/file`);
+      const url = localURL(highlight ? job.result?.download_url : job.download_url || `/api/jobs/${encodeURIComponent(job.id)}/file`);
       if (url) {
         const link = el("a", "button button-primary button-small", "Download MP4");
         link.href = url;
@@ -601,7 +617,10 @@ async function pollJobs() {
   let failed = false;
   try {
     const pending = pendingJobs();
-    const results = await Promise.allSettled(pending.map(job => api(`/jobs/${encodeURIComponent(job.id)}`)));
+    const results = await Promise.allSettled(pending.map(job => {
+      const resource = job.kind === "playlist_highlight" ? "work" : "jobs";
+      return api(`/${resource}/${encodeURIComponent(job.id)}`);
+    }));
     results.forEach((result, index) => {
       if (result.status === "rejected") { failed = true; return; }
       const previous = pending[index];
@@ -659,6 +678,7 @@ function bind() {
   $("#picker-more").addEventListener("click", () => loadPicker({ append: true }));
   $("#save-playlist-clips").addEventListener("click", savePicker);
   $("#play-playlist").addEventListener("click", () => { if (state.clips.length) review.open(state.clips[0].id, state.clips.map(clip => clip.id)); });
+  $("#export-playlist").addEventListener("click", () => playlistExport.open(state.playlist));
   $("#open-jobs").addEventListener("click", async () => { $("#jobs-dialog").showModal(); try { await loadJobs(); schedulePolling(); } catch (error) { toast(error.message, "error"); } });
   $$('[data-close]').filter(node => node.dataset.close !== "playlist-picker").forEach(node => node.addEventListener("click", () => $(`#${node.dataset.close}`).close()));
   $("#playlist-picker").addEventListener("cancel", async event => {
@@ -673,7 +693,7 @@ function bind() {
   });
   window.addEventListener("beforeunload", event => {
     const formDraft = $$('#manage-dialog input, #manage-dialog textarea, #playlist-dialog input, #playlist-dialog textarea').some(input => input.value.trim());
-    if (state.uploading || terminology.hasUnsavedWork() || review.hasUnsavedWork() || formDraft || pickerDirty()) { event.preventDefault(); event.returnValue = ""; }
+    if (state.uploading || playlistExport.hasUnsavedWork() || terminology.hasUnsavedWork() || review.hasUnsavedWork() || formDraft || pickerDirty()) { event.preventDefault(); event.returnValue = ""; }
   });
 }
 
