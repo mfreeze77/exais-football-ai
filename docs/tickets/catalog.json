@@ -2495,7 +2495,7 @@
       "title": "Link player arrows to roster profiles and show marking progress",
       "milestone": "M2",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "implemented",
       "area": "catalog",
       "outcome": "Recognize which athlete is marked in a cut and find the next play that needs coaching review.",
       "scope": [
@@ -2521,7 +2521,11 @@
         "Roster labels come from the coach. A saved legacy arrow alone does not identify the athlete."
       ],
       "source_refs": [],
-      "evidence": [],
+      "evidence": [
+        "Revision `ff6f56c` passed 309 Python tests in Linux Docker. Focused cases cover versioned profile edits, schema-6 migration and backup restore, name removal, revision and batch undo, combined search filters, and identity frozen into a queued export.",
+        "Firefox exercised both the film room and a generated two-cut playlist. With a single matching card visible, the full ordered playlist still exported through FFmpeg. Review and export preview showed the selected roster identity. Ruff, formatting, the wheel and source builds, and isolated package installation passed.",
+        "The Windows-hosted Docker app was checked against an existing ordered playlist after a verified backup. All 20 assigned plays retained their source hashes, trim times, mute settings and order. Nine existing owner-identified arrows kept their coordinates, direction and source times and were linked to the roster. The remaining eleven appeared under Needs arrow. Native Windows execution, Kinovea and real-model inference were outside these checks."
+      ],
       "body_path": "docs/tickets/EFA-056.md",
       "github_issue": {
         "url": "https://github.com/mfreeze77/exais-football-ai/issues/65",
