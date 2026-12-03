@@ -120,6 +120,12 @@
   .extra-filters label { min-width: 0; max-width: 100%; flex: 1 1 170px; }
   .extra-filters label>span { display: block; margin-bottom: 6px; font-size: 10px; color: var(--muted); }
   .playlist-description { margin-bottom: 20px; }
+  .arrow-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 0 0 18px; }
+  .arrow-filters label { display: grid; gap: 5px; font-size: 11px; color: var(--muted); max-width: 100%; }
+  .arrow-filters select { min-height: 38px; max-width: 100%; }
+  .playlist-arrow-summary { margin: -4px 0 18px; color: var(--text); font-size: 13px; }
+  .clip-arrow-state { margin: 8px 0 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+  .clip-arrow-state.identified { color: var(--accent); }
   .clip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 22px 18px; }
   .page-footer { display: flex; justify-content: space-between; gap: 20px; align-items: center; margin-top: 55px; padding: 23px 0; border-top: 1px solid var(--line-soft); font-size: 8px; color: var(--subtle); letter-spacing: .08em; }
   .page-footer>span:last-child { display: flex; gap: 8px; align-items: center; letter-spacing: .015em; }
@@ -248,6 +254,8 @@
   .catalog-list { display: grid; gap: 10px; margin-top: 23px; max-height: 190px; overflow-y: auto; }
   .catalog-row { display: flex; gap: 10px; align-items: center; border-top: 1px solid var(--line-soft); padding-top: 9px; }
   .catalog-row .catalog-title { font-size: 12px; overflow-wrap: anywhere; }
+  .catalog-row > .button { margin-left: auto; }
+  #player-film-counts { margin-bottom: 15px; }
   .catalog-row .muted { font-size: 10px; }
   .jersey-badge { width: 31px; height: 33px; background: #27351f; color: var(--accent); border: 1px solid #445637; border-radius: 6px; display: grid; place-items: center; font-size: 12px; font-weight: 620; flex: 0 0 auto; }
   .choice-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 24px; justify-content: flex-end; }
@@ -325,9 +333,10 @@
   .marker-panel { margin-top: 18px; }
   .marker-panel h3 { font-size: 13px; }
   .marker-panel p { margin-top: 5px; font-size: 11px; color: var(--muted); }
+  #marker-player-stats { white-space: pre-line; overflow-wrap: anywhere; }
   .marker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-  .marker-direction { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
-  .marker-direction select { width: auto; min-height: 32px; font-size: 12px; }
+  .marker-direction { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--muted); font-size: 11px; }
+  .marker-direction select { width: auto; min-width: 0; max-width: min(240px, 65vw); min-height: 32px; font-size: 12px; }
   .source-details { margin-top: 19px; padding: 10px 0 0; }
   .review-location { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 12px; }
   .review-location h3 { color: var(--muted); font-size: 11px; font-weight: 600; }

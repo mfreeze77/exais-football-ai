@@ -112,6 +112,10 @@ export function dateLabel(value) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+export function playerLabel(player) {
+  return [player.name, player.position, player.jersey && `#${player.jersey}`].filter(Boolean).join(" · ");
+}
+
 export function fillSelect(node, records, firstLabel, value = node.value, labeler = item => item.title || item.name) {
   node.replaceChildren(new Option(firstLabel, ""));
   records.forEach(item => node.add(new Option(labeler(item), item.id ?? item.name)));

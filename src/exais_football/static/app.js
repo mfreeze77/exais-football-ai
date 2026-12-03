@@ -1,5 +1,5 @@
 import { api, upload, localURL, queryString } from "./api.js";
-import { $, $$, el, icon, button, iconButton, duration, filmTime, friendly, dateLabel, fillSelect, toast, choose, debounce, mountIcons, recordingMapLink } from "./ui.js";
+import { $, $$, el, icon, button, iconButton, duration, filmTime, friendly, dateLabel, fillSelect, playerLabel, toast, choose, debounce, mountIcons, recordingMapLink } from "./ui.js";
 import { ReviewController } from "./review.js";
 import { StudyTools } from "./study-ui.js";
 import { TaxonomyManager } from "./taxonomy.js";
@@ -44,13 +44,29 @@ const playlistExport = new PlaylistExport(job => {
   renderJobs();
   $("#jobs-dialog").showModal();
   schedulePolling();
-}, () => state.health?.max_upload_bytes);
+}, () => state.health?.max_upload_bytes, () => state.players);
 $("#open-study-tools").addEventListener("click", () => studyTools.open());
 $("#review-study-tools").addEventListener("click", () => studyTools.open(review.clip?.id));
 
 function reportBackgroundFailures(results) {
   const failure = results.find(item => item.status === "rejected");
   if (failure) toast(failure.reason.message, "error");
+}
+
+const arrowLabels = { needs_arrow: "Needs arrow", unassigned: "Arrow needs a name", identified: "Identified", outside_trim: "Arrow outside trim" };
+
+function arrowFilters() {
+  return {
+    arrow_status: $("#filter-arrow-status").value,
+    marked_player_id: $("#filter-marked-player").value,
+    marked_position: $("#filter-marked-position").value,
+  };
+}
+
+function setArrowFilters(values = {}) {
+  $("#filter-arrow-status").value = values.arrow_status || "";
+  $("#filter-marked-player").value = values.marked_player_id || "";
+  $("#filter-marked-position").value = values.marked_position || "";
 }
 
 function showError(error) {
@@ -79,6 +95,13 @@ async function loadCatalogs() {
   fillSelect($("#filter-game"), games, "All games");
   fillSelect($("#filter-player"), players, "All players", $("#filter-player").value, item => `${item.jersey ? `#${item.jersey} ` : ""}${item.name}`);
   fillSelect($("#import-game"), games, "No game assigned");
+  fillSelect($("#filter-marked-player"), players, "All players", $("#filter-marked-player").value, playerLabel);
+  const positions = new Map();
+  for (const player of players) {
+    const position = player.position?.trim();
+    if (position) positions.set(position.toLowerCase(), { id: position.toLowerCase(), name: position });
+  }
+  fillSelect($("#filter-marked-position"), [...positions.values()].sort((a, b) => a.name.localeCompare(b.name)), "All positions");
   renderCatalogs();
   renderPlaylistNav();
 }
@@ -138,7 +161,9 @@ async function initialize() {
 }
 
 function filterValues() {
+  if (state.view === "playlist") return arrowFilters();
   return {
+    ...arrowFilters(),
     q: $("#clip-search").value.trim(),
     game_id: $("#filter-game").value,
     player_id: $("#filter-player").value,
@@ -155,7 +180,7 @@ function filterValues() {
 
 function hasFilters() {
   const values = filterValues();
-  return Boolean(values.q || values.game_id || values.player_id || values.recording_day || values.field_id || values.game_site || values.phase || values.review_status || values.tag);
+  return Boolean(values.q || values.game_id || values.player_id || values.recording_day || values.field_id || values.game_site || values.phase || values.review_status || values.tag || values.arrow_status || values.marked_player_id || values.marked_position);
 }
 
 async function loadClips({ append = false } = {}) {
@@ -171,14 +196,28 @@ async function loadClips({ append = false } = {}) {
       const playlist = await api(`/playlists/${encodeURIComponent(state.playlistId)}`, { signal: state.abort.signal });
       if (token !== state.requestToken) return;
       state.playlist = playlist;
-      state.clips = playlist.clips || [];
-      state.total = state.clips.length;
+      const { arrow_status, marked_player_id, marked_position } = arrowFilters();
+      const rosterPositions = new Map(state.players.map(player => [player.id, player.position?.trim().toLowerCase()]));
+      const clips = playlist.clips;
+      state.clips = clips.filter(clip => (!arrow_status || clip.arrow_status === arrow_status)
+        && (!marked_player_id || clip.highlight_marker?.player_id === marked_player_id)
+        && (!marked_position || rosterPositions.get(clip.highlight_marker?.player_id) === marked_position));
+      state.total = clips.length;
       $("#page-title").textContent = playlist.title;
       $("#collection-heading").replaceChildren(document.createTextNode("Session clips "), el("span", "count-badge", String(state.total)));
-      $("#playlist-description").textContent = playlist.description || "Drag-free ordering: use the arrows below each clip to set the session sequence.";
-      $("#playlist-description").hidden = false;
+      $("#playlist-description").textContent = playlist.description;
+      $("#playlist-description").hidden = !playlist.description;
+      const counts = { needs_arrow: 0, unassigned: 0, identified: 0, outside_trim: 0 };
+      for (const clip of clips) counts[clip.arrow_status]++;
+      const progress = [`${counts.identified} of ${clips.length} plays identified`];
+      if (counts.needs_arrow) progress.push(`${counts.needs_arrow} need${counts.needs_arrow === 1 ? "s" : ""} an arrow`);
+      if (counts.unassigned) progress.push(`${counts.unassigned} need${counts.unassigned === 1 ? "s" : ""} a name`);
+      if (counts.outside_trim) progress.push(`${counts.outside_trim} outside trim`);
+      if (state.total !== state.clips.length) progress.push(`Showing ${state.clips.length}`);
+      $("#playlist-arrow-summary").textContent = progress.join(" · ");
+      $("#playlist-arrow-summary").hidden = !clips.length;
       $("#play-playlist").disabled = !state.clips.length;
-      $("#export-playlist").disabled = !state.clips.length;
+      $("#export-playlist").disabled = !clips.length;
     } else {
       const response = await api(`/clips?${queryString({ ...filterValues(), limit: 60, offset: append ? state.clips.length : 0 })}`, { signal: state.abort.signal });
       if (token !== state.requestToken) return;
@@ -234,8 +273,12 @@ function makeClipCard(clip, index) {
   const gameLabel = game ? [game.title, dateLabel(game.date)].filter(Boolean).join(" · ") : "Unassigned game";
   body.append(title, el("p", "clip-game", gameLabel),
     el("p", "clip-recording", `${day} · ${site}`));
-  const players = state.players.filter(player => clip.player_ids?.includes(player.id));
-  if (players.length) body.append(el("p", "clip-players", players.map(player => player.name).join(", ")));
+  const markedId = clip.highlight_marker?.player_id;
+  const marked = state.players.find(player => player.id === markedId);
+  const status = arrowLabels[clip.arrow_status];
+  body.append(el("p", `clip-arrow-state ${clip.arrow_status}`, marked ? `${status} · ${playerLabel(marked)}` : status));
+  const players = state.players.filter(player => clip.player_ids?.includes(player.id) && player.id !== markedId);
+  if (players.length) body.append(el("p", "clip-players", `Roster · ${players.map(player => player.name).join(", ")}`));
   const tags = el("div", "clip-tags");
   const clipTags = clip.tags || [];
   clipTags.slice(0, 2).forEach(tag => { const node = el("span", "tag", tag); node.title = tag; tags.append(node); });
@@ -274,10 +317,11 @@ function makeClipCard(clip, index) {
     const up = iconButton("up", `Move ${clip.title} earlier`, () => movePlaylistClip(index, -1));
     const down = iconButton("down", `Move ${clip.title} later`, () => movePlaylistClip(index, 1));
     up.disabled = index === 0 || state.playlistMutation;
-    down.disabled = index === state.clips.length - 1 || state.playlistMutation;
+    down.disabled = index === state.total - 1 || state.playlistMutation;
     const remove = iconButton("close", `Remove ${clip.title} from this playlist`, () => removePlaylistClip(clip.id));
     remove.disabled = state.playlistMutation;
-    controls.append(up, down, remove);
+    if (!Object.values(arrowFilters()).some(Boolean)) controls.append(up, down);
+    controls.append(remove);
     card.append(controls);
   }
   return card;
@@ -286,7 +330,8 @@ function makeClipCard(clip, index) {
 function renderClips() {
   const grid = $("#clip-grid");
   grid.replaceChildren();
-  state.clips.forEach((clip, index) => grid.append(makeClipCard(clip, index)));
+  const positions = new Map(state.playlist?.clip_ids.map((id, index) => [id, index]));
+  state.clips.forEach((clip, index) => grid.append(makeClipCard(clip, positions.get(clip.id) ?? index)));
   $("#library-empty").hidden = state.clips.length > 0;
   if (!state.clips.length) renderEmpty();
   $("#load-more-row").hidden = state.view === "playlist" || state.clips.length >= state.total;
@@ -299,6 +344,7 @@ function renderEmpty({ error = false } = {}) {
   let label = "Import your first clips";
   let action = () => $("#import-files").click();
   if (error) { title = "Your library is temporarily unavailable"; description = "Check the message above and reconnect to your local application."; label = "Try again"; action = initialize; }
+  else if (state.view === "playlist" && state.total) { title = "No matching plays"; description = "Clear the arrow filters to see the full playlist."; label = "Clear arrow filters"; action = () => { setArrowFilters(); loadClips(); }; }
   else if (state.view === "playlist") { title = "Make room for the plays that matter"; description = "Add clips from your library, then put them in the order you want to review."; label = "Add clips"; action = openPlaylistPicker; }
   else if (hasFilters()) { title = "No clips match these filters"; description = "Try clearing a filter to see more clips."; label = "Clear filters"; action = clearFilters; }
   else if (state.view === "favorites") { title = "Keep your best examples close"; description = "Select the star on any clip to find it here for your next film session."; label = "Browse all clips"; action = () => setView("library"); }
@@ -311,6 +357,10 @@ function renderEmpty({ error = false } = {}) {
 }
 
 async function setView(view, playlistId = null) {
+  if (view === "playlist") {
+    if (state.view !== "playlist") state.libraryArrowFilters = arrowFilters();
+    setArrowFilters();
+  } else if (state.view === "playlist") setArrowFilters(state.libraryArrowFilters);
   state.view = view;
   state.playlistId = playlistId;
   state.playlist = null;
@@ -339,6 +389,7 @@ async function setView(view, playlistId = null) {
   $("#more-filters").setAttribute("aria-expanded", "false");
   $("#filter-status").disabled = view === "review";
   $("#playlist-description").hidden = view !== "playlist";
+  $("#playlist-arrow-summary").hidden = true;
   $("#play-playlist").hidden = view !== "playlist";
   $("#export-playlist").hidden = view !== "playlist";
   $("#export-playlist").disabled = true;
@@ -356,6 +407,7 @@ function updateFilterCount() {
 }
 
 function clearFilters() {
+  setArrowFilters();
   $$("#filter-bar select, #extra-filters select, #clip-search").forEach(input => { input.value = ""; });
   if (state.view === "review") setView("library"); else loadClips();
 }
@@ -393,9 +445,61 @@ function renderCatalogs() {
     const row = el("div", "catalog-row");
     const content = el("div");
     content.append(el("p", "catalog-title", player.name), el("p", "muted", player.position || "Position not set"));
-    row.append(el("span", "jersey-badge", player.jersey || "—"), content);
+    const edit = button("Edit", () => openPlayerProfile(player), "button button-secondary button-small");
+    edit.setAttribute("aria-label", `Edit ${player.name} profile`);
+    row.append(el("span", "jersey-badge", player.jersey || "—"), content, edit);
     players.append(row);
   });
+}
+
+let editingPlayer = null;
+
+function openPlayerProfile(player) {
+  editingPlayer = player;
+  const form = $("#player-profile-form");
+  for (const name of ["name", "jersey", "position", "stat_line"]) form.elements[name].value = player[name];
+  $("#player-film-counts").textContent = `Active library · ${player.assigned_clip_count} assigned clips · ${player.marked_clip_count} named arrows`;
+  $(".form-error", form).hidden = true;
+  $("#player-profile-dialog").showModal();
+}
+
+function playerProfileDirty() {
+  return $("#player-profile-dialog").open && [...new FormData($("#player-profile-form"))]
+    .some(([name, value]) => value !== editingPlayer[name]);
+}
+
+async function closePlayerProfile() {
+  if ($("#player-profile-form button[type=submit]").disabled) return;
+  if (playerProfileDirty() && await choose("Discard profile edits?", "You have unsaved changes to this player.", [
+    {label: "Keep editing", value: false}, {label: "Discard", value: true},
+  ]) !== true) return;
+  $("#player-profile-dialog").close();
+}
+
+async function savePlayerProfile(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = $("button[type=submit]", form);
+  if (submit.disabled || !form.reportValidity()) return;
+  const submitted = Object.fromEntries(new FormData(form));
+  const error = $(".form-error", form);
+  submit.disabled = true;
+  error.hidden = true;
+  try {
+    editingPlayer = await api(`/players/${encodeURIComponent(editingPlayer.id)}`, {
+      method: "PATCH", body: { ...submitted, version: editingPlayer.version },
+    });
+    if (Object.entries(submitted).every(([name, value]) => form.elements[name].value === value)) {
+      $("#player-profile-dialog").close();
+    }
+    await loadCatalogs();
+    await loadClips();
+    toast("Player profile saved.");
+  } catch (failure) {
+    error.textContent = failure.message;
+    error.hidden = false;
+    if (failure.status === 409) await loadCatalogs().catch(report => toast(report.message, "error"));
+  } finally { submit.disabled = false; }
 }
 
 async function submitCatalogForm(event, path, success) {
@@ -767,7 +871,7 @@ function bind() {
   $("#dismiss-uploads").addEventListener("click", () => { if (!state.uploading) { state.uploads = []; $("#upload-panel").hidden = true; } });
   $$(".main-nav [data-view]").forEach(node => node.addEventListener("click", () => setView(node.dataset.view)));
   $("#clip-search").addEventListener("input", debounce(() => loadClips()));
-  $$("#filter-bar select, #extra-filters select").forEach(input => input.addEventListener("change", () => loadClips()));
+  $$("#filter-bar select, #extra-filters select, #arrow-filters select").forEach(input => input.addEventListener("change", () => loadClips()));
   $("#more-filters").addEventListener("click", () => {
     const panel = $("#extra-filters");
     panel.hidden = !panel.hidden;
@@ -777,7 +881,13 @@ function bind() {
   $("#refresh-library").addEventListener("click", initialize);
   $("#retry-load").addEventListener("click", initialize);
   $("#load-more").addEventListener("click", () => loadClips({ append: true }));
-  $("#manage-library").addEventListener("click", () => $("#manage-dialog").showModal());
+  $("#manage-library").addEventListener("click", async () => {
+    try { await loadCatalogs(); $("#manage-dialog").showModal(); }
+    catch (failure) { toast(failure.message, "error"); }
+  });
+  $("#player-profile-form").addEventListener("submit", savePlayerProfile);
+  $("#close-player-profile").addEventListener("click", closePlayerProfile);
+  $("#player-profile-dialog").addEventListener("cancel", event => { event.preventDefault(); closePlayerProfile(); });
   $("#home-field").addEventListener("change", changeHomeField);
   $("#game-form").addEventListener("submit", event => submitCatalogForm(event, "/games", "Game added to your catalog."));
   $("#player-form").addEventListener("submit", event => submitCatalogForm(event, "/players", "Player added to your catalog."));
@@ -803,7 +913,7 @@ function bind() {
   });
   window.addEventListener("beforeunload", event => {
     const formDraft = $$('#manage-dialog input, #manage-dialog textarea, #playlist-dialog input, #playlist-dialog textarea').some(input => input.value.trim());
-    if (state.uploading || playlistExport.hasUnsavedWork() || terminology.hasUnsavedWork() || review.hasUnsavedWork() || formDraft || pickerDirty()) { event.preventDefault(); event.returnValue = ""; }
+    if (state.uploading || playlistExport.hasUnsavedWork() || terminology.hasUnsavedWork() || review.hasUnsavedWork() || formDraft || playerProfileDirty() || pickerDirty()) { event.preventDefault(); event.returnValue = ""; }
   });
 }
 

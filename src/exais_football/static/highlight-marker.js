@@ -1,4 +1,4 @@
-import { $, duration } from "./ui.js";
+import { $, duration, fillSelect, playerLabel } from "./ui.js";
 
 export const highlightFPS = 30;
 export const holdFrames = 2 * highlightFPS;
@@ -32,10 +32,27 @@ export class HighlightMarkerEditor {
     this.onChange = onChange;
     this.layer = $("#marker-layer");
     this.direction = $("#marker-direction");
+    this.player = $("#marker-player");
+    this.playerStats = $("#marker-player-stats");
     this.place = $("#place-marker");
     this.show = $("#show-marker");
     this.remove = $("#remove-marker");
     this.status = $("#marker-status");
+    this.player.addEventListener("change", () => {
+      const player_id = this.player.value || null;
+      if (this.pending) {
+        this.pending.player_id = player_id;
+        this.layer.focus();
+      } else if (this.value) {
+        this.value = { ...this.value, player_id };
+        if (video.readyState >= 2 && !video.error) {
+          video.pause();
+          if (!this.onFrame(this.value)) video.currentTime = this.previewTime(this.value);
+        }
+        this.onChange();
+      }
+      this.refresh();
+    });
     this.direction.addEventListener("change", () => {
       if (this.pending) {
         this.pending.direction = this.direction.value;
@@ -57,6 +74,7 @@ export class HighlightMarkerEditor {
         this.pending = {
           at_seconds: video.currentTime, x: this.value?.x ?? 0.5, y: this.value?.y ?? 0.5,
           direction: this.direction.value,
+          player_id: this.player.value || null,
         };
         const time = this.previewTime(this.pending);
         if (Math.abs(time - video.currentTime) > 0.001) video.currentTime = time;
@@ -91,8 +109,11 @@ export class HighlightMarkerEditor {
     this.reset(null, 0);
   }
 
-  reset(marker, sourceDuration) {
+  reset(marker, sourceDuration, players = [], assigned = []) {
+    this.players = players;
+    this.defaultPlayerId = assigned.length === 1 ? assigned[0] : "";
     this.value = marker ? { ...marker, direction: marker.direction ?? "down" } : null;
+    fillSelect(this.player, players, "Unnamed player", marker ? marker.player_id : this.defaultPlayerId, playerLabel);
     this.direction.value = this.value?.direction ?? "down";
     this.pending = null;
     this.sourceDuration = sourceDuration;
@@ -125,7 +146,10 @@ export class HighlightMarkerEditor {
   commit(marker) {
     this.pending = null;
     this.value = marker;
-    if (!marker) this.direction.value = "down";
+    if (!marker) {
+      this.direction.value = "down";
+      this.player.value = this.defaultPlayerId;
+    }
     this.onChange();
     this.place.focus({ preventScroll: true });
   }
@@ -149,7 +173,13 @@ export class HighlightMarkerEditor {
   refresh() {
     const { video, pending, value } = this;
     const marker = pending || value;
-    if (marker) this.direction.value = marker.direction;
+    if (marker) {
+      this.direction.value = marker.direction;
+      this.player.value = marker.player_id || "";
+    }
+    const statLine = this.players.find(player => player.id === this.player.value)?.stat_line || "";
+    if (this.playerStats.textContent !== statLine) this.playerStats.textContent = statLine;
+    this.playerStats.hidden = !statLine;
     const hasPicture = video.videoWidth > 0 && !video.error;
     const ready = hasPicture && video.readyState >= 2;
     this.place.disabled = !pending && (!ready || video.currentTime >= this.sourceDuration);

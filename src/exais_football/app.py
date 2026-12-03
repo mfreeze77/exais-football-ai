@@ -35,6 +35,7 @@ from .models import (
     NoteCreate,
     Phase,
     PlayerCreate,
+    PlayerPatch,
     PlaylistCreate,
     PlaylistItems,
     RestoreRequest,
@@ -43,7 +44,7 @@ from .models import (
 from .playback_media import bind_native_copy, native_copy_binding, review_media
 from .service import Catalog, CatalogError, file_sha256
 from .storage import LeasedFileResponse
-from .study_models import FieldFilter, GameSite, RecordingDay
+from .study_models import ArrowStatus, FieldFilter, GameSite, MarkedPosition, RecordingDay
 from .taxonomy_routes import router as taxonomy_router
 from .workspace import workspace_lock
 from .zip_import import ZipProgress, import_zip
@@ -280,6 +281,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def players_create(body: PlayerCreate):
         return catalog.create_entity("players", body.model_dump())
 
+    @app.patch("/api/players/{player_id}")
+    def players_patch(player_id: UUID, body: PlayerPatch):
+        return catalog.patch_player(str(player_id), body)
+
     @app.post("/api/imports", status_code=201)
     async def import_video(
         file: UploadFile = File(...),
@@ -329,6 +334,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         q: str = Query("", max_length=240),
         game_id: UUID | None = None,
         player_id: UUID | None = None,
+        marked_player_id: UUID | None = None,
+        marked_position: MarkedPosition | None = None,
+        arrow_status: ArrowStatus | None = None,
         recording_day: RecordingDay | None = None,
         field_id: FieldFilter | None = None,
         game_site: GameSite | None = None,
@@ -344,6 +352,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             q=q,
             game_id=str(game_id) if game_id else None,
             player_id=str(player_id) if player_id else None,
+            marked_player_id=marked_player_id,
+            marked_position=marked_position,
+            arrow_status=arrow_status,
             recording_day=recording_day,
             field_id=field_id,
             game_site=game_site,

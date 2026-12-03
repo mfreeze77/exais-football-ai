@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from . import tagging
 from .models import ClipPatch
-from .service import Catalog, CatalogError, encode, now
+from .service import Catalog, CatalogError, encode, now, reconcile_marker_roster
 from .study_models import (
     BatchRequest,
     ClipFilters,
@@ -62,6 +62,7 @@ class Study:
                     409,
                 )
             after = dict(changes)
+            reconcile_marker_roster(clip, after)
             if "game_id" in after and after["game_id"] is not None:
                 self.catalog._require(connection, "games", after["game_id"])
             for player_id in after.get("player_ids", []):

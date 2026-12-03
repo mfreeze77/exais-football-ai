@@ -13,7 +13,7 @@ from .config import Settings
 from .db import Database
 from .field_locations import RECORDING_DAY_SQL, asset_category_sql, clip_field_and_site
 from .media import MediaError, generate_thumbnail, probe_video
-from .models import ClipPatch, HighlightMarker
+from .models import ClipPatch, HighlightMarker, PlayerPatch
 from .tagging import canonical_tags
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
@@ -32,10 +32,23 @@ EDITABLE = {
     "player_ids",
     "highlight_marker",
 }
+MARKED_PLAYER_SQL = "json_extract(c.highlight_marker,'$.player_id')"
+PLAYER_SELECT = f"""
+    SELECT p.*, count(c.id) AS assigned_clip_count,
+           count(CASE WHEN {MARKED_PLAYER_SQL}=p.id THEN 1 END) AS marked_clip_count
+    FROM players p
+    LEFT JOIN clip_players cp ON cp.player_id=p.id
+    LEFT JOIN clips c ON c.id=cp.clip_id AND c.archived=0"""
+ARROW_STATUS_SQL = f"""CASE
+    WHEN c.highlight_marker IS NULL THEN 'needs_arrow'
+    WHEN json_extract(c.highlight_marker,'$.at_seconds') < c.start_seconds
+      OR json_extract(c.highlight_marker,'$.at_seconds') >= c.end_seconds THEN 'outside_trim'
+    WHEN {MARKED_PLAYER_SQL} IS NULL THEN 'unassigned'
+    ELSE 'identified' END"""
 CLIP_SELECT = f"""
 SELECT c.*, a.duration AS source_duration, a.sha256 AS source_sha256,
        a.filename AS original_filename, a.width, a.height, a.fps, a.has_audio, a.camera_metadata,
-       {RECORDING_DAY_SQL} AS recording_day
+       {RECORDING_DAY_SQL} AS recording_day, {ARROW_STATUS_SQL} AS arrow_status
 FROM clips c JOIN assets a ON a.id=c.asset_id
 """
 
@@ -52,6 +65,24 @@ def now() -> str:
 
 def encode(value) -> str:
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def reconcile_marker_roster(current: dict, changes: dict) -> None:
+    """Keep the arrow's named player in the clip roster, including batch previews."""
+    marker = changes.get("highlight_marker", current["highlight_marker"])
+    player_id = (marker or {}).get("player_id")
+    players = changes.get("player_ids", current["player_ids"])
+    if not player_id or player_id in players:
+        return
+    if "player_ids" in changes and player_id == (current["highlight_marker"] or {}).get(
+        "player_id"
+    ):
+        # Removing the marked player retains the point and detaches its identity.
+        changes["highlight_marker"] = {k: v for k, v in marker.items() if k != "player_id"}
+    elif len(players) >= 40:
+        raise CatalogError("player_limit", "A clip can have at most 40 assigned players", 422)
+    else:
+        changes["player_ids"] = [*players, player_id]
 
 
 def file_sha256(path: Path) -> str:
@@ -234,6 +265,18 @@ class Catalog:
 
     def list_clips(self, **filters) -> dict:
         where, parameters = ["c.archived=?"], [int(filters.get("archived", False))]
+        if status := filters.get("arrow_status"):
+            where.append(f"({ARROW_STATUS_SQL})=?")
+            parameters.append(status)
+        if marked_player := filters.get("marked_player_id"):
+            where.append(f"{MARKED_PLAYER_SQL}=?")
+            parameters.append(str(marked_player))
+        if position := filters.get("marked_position"):
+            where.append(
+                "EXISTS(SELECT 1 FROM players mp WHERE "
+                f"mp.id={MARKED_PLAYER_SQL} AND trim(mp.position)=? COLLATE NOCASE)"
+            )
+            parameters.append(position.strip())
         if day := filters.get("recording_day"):
             if day == "unknown":
                 where.append(f"({RECORDING_DAY_SQL}) IS NULL")
@@ -307,13 +350,23 @@ class Catalog:
             return current
         if "tags" in changes:
             changes["tags"] = canonical_tags(connection, changes["tags"])
-        updated = {**current, **changes}
         if marker := changes.get("highlight_marker"):
             if marker["at_seconds"] >= current["source_duration"]:
                 raise CatalogError(
                     "invalid_marker", "Choose a frame inside the original video", 422
                 )
-            changes["highlight_marker"] = encode(patch.highlight_marker.model_dump())
+            marker = patch.highlight_marker.model_dump(mode="json", exclude_none=True)
+            old = current["highlight_marker"] or {}
+            if "player_id" not in patch.highlight_marker.model_fields_set and marker == {
+                k: v for k, v in old.items() if k != "player_id"
+            }:
+                # An older editor may post the same arrow while saving unrelated fields.
+                marker = old
+            changes["highlight_marker"] = marker
+        reconcile_marker_roster(current, changes)
+        updated = {**current, **changes}
+        if changes.get("highlight_marker") is not None:
+            changes["highlight_marker"] = encode(changes["highlight_marker"])
         if not 0 <= updated["start_seconds"] < updated["end_seconds"] <= current["source_duration"]:
             raise CatalogError(
                 "invalid_range", "Choose an in/out range inside the original video", 422
@@ -368,6 +421,8 @@ class Catalog:
                 raise CatalogError("revision_not_found", "This saved revision does not exist", 404)
             snapshot = json.loads(revision[0])
             snapshot.setdefault("highlight_marker", None)
+            if snapshot["highlight_marker"]:
+                snapshot["highlight_marker"].setdefault("player_id", None)
             patch = ClipPatch(
                 version=current_version,
                 **{key: snapshot[key] for key in EDITABLE if key in snapshot},
@@ -377,10 +432,17 @@ class Catalog:
     def list_entities(self, table: str) -> list[dict]:
         if table not in {"games", "players", "playlists"}:
             raise ValueError("Unknown entity")
-        order = "name" if table == "players" else "created_at DESC"
         with self.db.connection() as connection:
+            if table == "players":
+                return [
+                    dict(row)
+                    for row in connection.execute(
+                        PLAYER_SELECT + " GROUP BY p.id ORDER BY p.name,p.id"
+                    )
+                ]
             rows = [
-                dict(row) for row in connection.execute(f"SELECT * FROM {table} ORDER BY {order}")
+                dict(row)
+                for row in connection.execute(f"SELECT * FROM {table} ORDER BY created_at DESC")
             ]
             if table == "playlists":
                 for row in rows:
@@ -392,9 +454,11 @@ class Catalog:
     def create_entity(self, table: str, fields: dict) -> dict:
         allowed = {
             "games": {"title", "opponent", "date", "season", "notes"},
-            "players": {"name", "jersey", "position"},
+            "players": {"name", "jersey", "position", "stat_line"},
             "playlists": {"title", "description"},
         }
+        if table == "players":
+            fields = {"stat_line": "", **fields}
         if table not in allowed or set(fields) != allowed[table]:
             raise ValueError("Invalid entity fields")
         record = {"id": str(uuid4()), **fields, "created_at": now()}
@@ -404,7 +468,31 @@ class Catalog:
             connection.execute(
                 f"INSERT INTO {table}({columns}) VALUES({placeholders})", list(record.values())
             )
+        if table == "players":
+            record.update(version=1, assigned_clip_count=0, marked_clip_count=0)
         return record
+
+    def patch_player(self, player_id: str, patch: PlayerPatch) -> dict:
+        changes = patch.model_dump(exclude_unset=True, exclude={"version"})
+        with self.db.connection(write=True) as connection:
+            current = self._require(connection, "players", player_id)
+            if current["version"] != patch.version:
+                raise CatalogError(
+                    "version_conflict",
+                    "Player profile changed. Reopen it to edit the latest version.",
+                    409,
+                )
+            if any(current[key] != value for key, value in changes.items()):
+                assignments = ",".join(f"{key}=?" for key in changes)
+                connection.execute(
+                    f"UPDATE players SET {assignments},version=version+1 WHERE id=?",
+                    [*changes.values(), player_id],
+                )
+            return dict(
+                connection.execute(
+                    PLAYER_SELECT + " WHERE p.id=? GROUP BY p.id", (player_id,)
+                ).fetchone()
+            )
 
     def stats(self) -> dict:
         with self.db.connection() as connection:

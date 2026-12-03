@@ -26,10 +26,32 @@ class GameCreate(Contract):
     notes: Annotated[str, Field(max_length=10000)] = ""
 
 
+PlayerName = Annotated[str, Field(min_length=1, max_length=160)]
+Jersey = Annotated[str, Field(max_length=12)]
+Position = Annotated[str, Field(max_length=64)]
+StatLine = Annotated[str, Field(max_length=2000)]
+
+
 class PlayerCreate(Contract):
-    name: Annotated[str, Field(min_length=1, max_length=160)]
-    jersey: Annotated[str, Field(max_length=12)] = ""
-    position: Annotated[str, Field(max_length=64)] = ""
+    name: PlayerName
+    jersey: Jersey = ""
+    position: Position = ""
+    stat_line: StatLine = ""
+
+
+class PlayerPatch(Contract):
+    version: Annotated[int, Field(strict=True, ge=1)]
+    name: PlayerName | None = None
+    jersey: Jersey | None = None
+    position: Position | None = None
+    stat_line: StatLine | None = None
+
+    @model_validator(mode="after")
+    def check_changes(self):
+        changes = self.model_fields_set - {"version"}
+        if not changes or any(getattr(self, key) is None for key in changes):
+            raise ValueError("Supply at least one profile change. Use an empty string to clear it.")
+        return self
 
 
 class HighlightMarker(Contract):
@@ -37,11 +59,14 @@ class HighlightMarker(Contract):
     x: Annotated[float, Field(strict=True, ge=0, le=1)]
     y: Annotated[float, Field(strict=True, ge=0, le=1)]
     direction: Literal["down", "up"] = "down"
+    player_id: UUID | None = None
 
     @classmethod
     def from_storage(cls, raw: str | None) -> dict | None:
         """Apply current defaults to a live clip, including pre-direction markers."""
-        return cls.model_validate_json(raw).model_dump() if raw is not None else None
+        if raw is None:
+            return None
+        return cls.model_validate_json(raw).model_dump(mode="json", exclude_none=True)
 
 
 class ClipPatch(Contract):

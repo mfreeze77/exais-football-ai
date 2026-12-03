@@ -1,5 +1,5 @@
 import { api, upload } from "./api.js";
-import { $, duration, el } from "./ui.js";
+import { $, duration, el, playerLabel } from "./ui.js";
 import { highlightFPS, holdFrames, markerInCut, cutFrameCount, markerFrame } from "./highlight-marker.js";
 
 const audioFormats = [
@@ -14,9 +14,10 @@ function timecode(seconds) {
 }
 
 export class PlaylistExport {
-  constructor(onQueued, uploadLimit) {
+  constructor(onQueued, uploadLimit, players) {
     this.onQueued = onQueued;
     this.uploadLimit = uploadLimit;
+    this.players = players;
     this.dialog = $("#playlist-export-dialog");
     this.form = $("#highlight-form");
     this.voice = $("#highlight-voice");
@@ -69,11 +70,14 @@ export class PlaylistExport {
         el("span", "highlight-time", `Highlight ${timecode(start)} – ${timecode(frames / highlightFPS)}`),
         el("span", "muted", `Source ${timecode(clip.start_seconds)} – ${timecode(clip.end_seconds)}`),
       );
+      const player = marker?.player_id && this.players().find(item => item.id === marker.player_id);
       if (hasHold) {
         const atFrame = markerFrame(marker, clip.start_seconds, clip.end_seconds);
         const holdStart = start + atFrame / highlightFPS;
-        row.append(el("span", "muted", `Player arrow ${timecode(holdStart)} – ${timecode(holdStart + holdFrames / highlightFPS)}`));
-      } else if (marker) row.append(el("span", "muted", "Player arrow outside this trim"));
+        row.append(el("span", "muted", `Player arrow ${timecode(holdStart)} – ${timecode(holdStart + holdFrames / highlightFPS)} · ${player ? playerLabel(player) : "Player unnamed"}`));
+      } else if (marker) {
+        row.append(el("span", "muted", `Player arrow outside this trim${player ? " · " + playerLabel(player) : ""}`));
+      }
       if (clip.mute_source_audio) row.append(el("span", "muted", "Original audio muted"));
       return row;
     }));

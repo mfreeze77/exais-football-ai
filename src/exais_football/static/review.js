@@ -13,7 +13,12 @@ export class ReviewController {
     this.onExport = onExport;
     this.dialog = $("#review-dialog");
     this.video = $("#review-video");
-    this.marker = new HighlightMarkerEditor(this.video, () => this.updateDraftState());
+    this.marker = new HighlightMarkerEditor(this.video, () => {
+      const linked = this.marker.value?.player_id;
+      const checkbox = $$("#edit-players input").find(input => input.value === linked);
+      if (checkbox) checkbox.checked = true;
+      this.updateDraftState();
+    });
     this.clip = null;
     this.notes = [];
     this.session = [];
@@ -49,7 +54,15 @@ export class ReviewController {
     $("#clip-details-form").addEventListener("submit", event => { event.preventDefault(); this.saveAll(); });
     editableIds.forEach(id => $(`#${id}`).addEventListener("input", () => this.updateDraftState()));
     $("#edit-mute-source").addEventListener("change", event => { this.video.muted = event.target.checked; });
-    $("#edit-players").addEventListener("change", () => this.updateDraftState());
+    $("#edit-players").addEventListener("change", event => {
+      const selected = $$("#edit-players input:checked").map(input => input.value);
+      this.marker.defaultPlayerId = selected.length === 1 ? selected[0] : "";
+      if (!event.target.checked && this.marker.value?.player_id === event.target.value) {
+        this.marker.value = { ...this.marker.value, player_id: null };
+      }
+      if (!this.marker.value && !this.marker.pending) this.marker.player.value = this.marker.defaultPlayerId;
+      this.updateDraftState();
+    });
     $("#note-body").addEventListener("input", () => this.updateDraftState());
     $("#note-form").addEventListener("submit", event => { event.preventDefault(); this.addNote(); });
     $("#note-timed").addEventListener("change", () => this.updateClock());
@@ -210,7 +223,7 @@ export class ReviewController {
     this.playbackRequestedAt = performance.now();
     this.video.src = playbackURL(clip);
     this.video.load();
-    this.marker.reset(clip.highlight_marker, clip.source_duration);
+    this.marker.reset(clip.highlight_marker, clip.source_duration, catalog.players, clip.player_ids);
     this.baseline = JSON.stringify(this.draft());
     this.renderNotes();
     const details = $("#source-detail-list");

@@ -21,7 +21,7 @@ from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
-from .db import SCHEMA, SCHEMA_VERSION, migrate_v4, migrate_v5, migrate_v6
+from .db import SCHEMA, SCHEMA_VERSION, migrate_v4, migrate_v5, migrate_v6, migrate_v7
 from .evolution import migrate_v3
 from .service import CatalogError, encode, file_sha256, now
 from .tagging import migrate_v2
@@ -364,6 +364,8 @@ def verify_catalog(database: Path) -> int:
                 migrate_v5(reference)
             if version >= 6:
                 migrate_v6(reference)
+            if version >= 7:
+                migrate_v7(reference)
 
             def structure(connection):
                 return {

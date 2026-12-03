@@ -13,7 +13,7 @@ from .evolution import migrate_v3
 from .field_locations import distance_m
 from .tagging import migrate_v2
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 SCHEMA = """
 BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS games (
@@ -155,6 +155,12 @@ def migrate_v6(connection: sqlite3.Connection) -> None:
     connection.execute("PRAGMA user_version=6")
 
 
+def migrate_v7(connection: sqlite3.Connection) -> None:
+    connection.execute("ALTER TABLE players ADD COLUMN stat_line TEXT NOT NULL DEFAULT ''")
+    connection.execute("ALTER TABLE players ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
+    connection.execute("PRAGMA user_version=7")
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = path
@@ -183,7 +189,7 @@ class Database:
                 elif current == 2:
                     self._backup_catalog(2)
                     migrate_v3(connection)
-                elif current in (3, 4, 5):
+                elif current in (3, 4, 5, 6):
                     self._backup_catalog(current)
                 elif current != SCHEMA_VERSION:
                     raise RuntimeError("Unsupported catalog schema; migration was stopped")
@@ -193,6 +199,8 @@ class Database:
                     migrate_v5(connection)
                 if current < 6:
                     migrate_v6(connection)
+                if current < 7:
+                    migrate_v7(connection)
                 connection.commit()
             except BaseException:
                 connection.rollback()

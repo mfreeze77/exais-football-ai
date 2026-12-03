@@ -67,6 +67,12 @@
             <label><span>Tag</span><select id="filter-tag"><option value="">All tags</option></select></label><button id="clear-filters" class="button button-quiet">Clear filters</button>
           </div>
           <p id="playlist-description" class="muted playlist-description" hidden></p>
+          <div id="arrow-filters" class="arrow-filters">
+            <label>Player arrow<select id="filter-arrow-status"><option value="">Any status</option><option value="needs_arrow">Needs arrow</option><option value="unassigned">Arrow needs a name</option><option value="identified">Identified</option><option value="outside_trim">Arrow outside trim</option></select></label>
+            <label>Arrow points to<select id="filter-marked-player"><option value="">All players</option></select></label>
+            <label>Arrow player position<select id="filter-marked-position"><option value="">All positions</option></select></label>
+          </div>
+          <p id="playlist-arrow-summary" class="playlist-arrow-summary" hidden role="status"></p>
           <div id="clip-grid" class="clip-grid" aria-live="polite" aria-busy="true"></div>
           <div id="library-empty" class="empty-state" hidden><div class="empty-illustration" aria-hidden="true"><span data-icon="film"></span><span class="field-line"></span></div><h3 id="empty-title">Your next film session starts here</h3><p id="empty-description">Import the clips you already have. Set the useful range, add a coaching note, and build your library.</p><button id="empty-action" class="button button-primary"><span data-icon="plus"></span>Import your first clips</button></div>
           <div id="load-more-row" class="load-more-row" hidden><p id="loaded-summary" class="muted"></p><button id="load-more" class="button button-secondary">Load more clips</button></div>
@@ -92,11 +98,13 @@
           <h3 id="marker-title">Player arrow</h3>
           <p>Choose a frame and point to the player. Playlist highlights hold that frame for two seconds.</p>
           <div class="marker-actions">
+            <label class="marker-direction">Arrow points to <select id="marker-player"><option value="">Unnamed player</option></select></label>
             <label class="marker-direction">Direction <select id="marker-direction" aria-label="Arrow direction"><option value="down">Down ↓</option><option value="up">Up ↑</option></select></label>
             <button id="place-marker" type="button" class="button button-secondary button-small">Place arrow</button>
             <button id="show-marker" type="button" class="button button-quiet button-small" hidden>Show arrow</button>
             <button id="remove-marker" type="button" class="button button-quiet button-small" hidden>Remove arrow</button>
           </div>
+          <p id="marker-player-stats" class="field-help" hidden></p>
           <p id="marker-status" class="field-help" role="status"></p>
         </section>
         <div class="session-bar" id="session-bar" hidden><button id="previous-clip" class="button button-secondary button-small"><span data-icon="left"></span>Previous</button><span id="session-position" class="muted"></span><button id="next-clip" class="button button-secondary button-small">Next<span data-icon="right"></span></button></div>
@@ -140,6 +148,17 @@
 <dialog id="manage-dialog" class="standard-dialog" aria-labelledby="manage-title"><div class="dialog-heading"><div><p class="eyebrow">YOUR CATALOG</p><h2 id="manage-title">Games & players</h2></div><button class="icon-button" data-close="manage-dialog" aria-label="Close games and players"><span data-icon="close"></span></button></div>
     <div class="home-field-setting"><label for="home-field">Home field</label><select id="home-field" aria-describedby="home-field-hint"><option value="">No home field set</option></select><p id="home-field-hint" class="muted">Clip GPS determines home and away. Choose the home field from the saved field directory.</p></div>
     <div class="manage-layout"><section><h3>Games</h3><form id="game-form" class="form-stack"><label>Game title<input name="title" required maxlength="240" placeholder="Week 4 · Home game"></label><label>Opponent<input name="opponent" required maxlength="160" placeholder="Opponent name"></label><div class="form-row"><label>Date<input name="date" type="date"></label><label>Season<input name="season" maxlength="40" placeholder="2026"></label></div><label>Notes<textarea name="notes" rows="2" maxlength="10000" placeholder="Optional game notes"></textarea></label><button class="button button-primary button-small" type="submit"><span data-icon="plus"></span>Add game</button><p class="form-error field-error" role="status" hidden></p></form><div id="games-list" class="catalog-list"></div></section><section><h3>Players</h3><form id="player-form" class="form-stack"><label>Player name<input name="name" required maxlength="160" placeholder="Full name"></label><div class="form-row"><label>Jersey<input name="jersey" maxlength="12" placeholder="23"></label><label>Position<input name="position" maxlength="64" placeholder="WR"></label></div><button class="button button-primary button-small" type="submit"><span data-icon="plus"></span>Add player</button><p class="form-error field-error" role="status" hidden></p></form><div id="players-list" class="catalog-list"></div></section></div></dialog>
+  <dialog id="player-profile-dialog" class="standard-dialog small-dialog" aria-labelledby="player-profile-title">
+    <div class="dialog-heading"><h2 id="player-profile-title">Player profile</h2><button id="close-player-profile" type="button" class="icon-button" aria-label="Close player profile"><span data-icon="close"></span></button></div>
+    <p id="player-film-counts" class="muted"></p>
+    <form id="player-profile-form" class="form-stack">
+      <label>Player name<input name="name" required maxlength="160"></label>
+      <div class="form-row"><label>Jersey number<input name="jersey" maxlength="12"></label><label>Position<input name="position" maxlength="64" placeholder="QB"></label></div>
+      <label>Coach-entered stats<textarea name="stat_line" rows="3" maxlength="2000" placeholder="2025 season: 12 passing TD, 4 rushing TD"></textarea></label>
+      <p class="form-error field-error" role="status" hidden></p>
+      <button type="submit" class="button button-primary">Save player profile</button>
+    </form>
+  </dialog>
   <dialog id="playlist-dialog" class="standard-dialog small-dialog" aria-labelledby="playlist-dialog-title"><div class="dialog-heading"><div><p class="eyebrow">BUILD A FILM SESSION</p><h2 id="playlist-dialog-title">Create playlist</h2></div><button class="icon-button" data-close="playlist-dialog" aria-label="Close playlist form"><span data-icon="close"></span></button></div><form id="playlist-form" class="form-stack"><label>Playlist title<input name="title" required maxlength="240" placeholder="Release work · Week 4"></label><label>Description<textarea name="description" rows="3" maxlength="10000" placeholder="What is the focus of this session?"></textarea></label><button class="button button-primary" type="submit">Create playlist</button><p class="form-error field-error" role="status" hidden></p></form></dialog>
   <dialog id="playlist-picker" class="standard-dialog" aria-labelledby="playlist-picker-title"><div class="dialog-heading"><div><p class="eyebrow">CURATE THE SESSION</p><h2 id="playlist-picker-title">Add clips to playlist</h2></div><button class="icon-button" data-close="playlist-picker" aria-label="Close clip picker"><span data-icon="close"></span></button></div><label class="form-stack">Find clips<input id="picker-search" type="search" placeholder="Search clips…"></label><div id="picker-list" class="picker-list"></div><button id="picker-more" class="button button-quiet" hidden>Load more</button><div class="dialog-footer"><span id="picker-count" class="muted">0 selected</span><button id="save-playlist-clips" class="button button-primary">Save playlist</button></div></dialog>
   <dialog id="playlist-export-dialog" class="standard-dialog" aria-labelledby="highlight-title">

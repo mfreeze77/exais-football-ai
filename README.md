@@ -19,6 +19,7 @@ This first milestone provides a working browser interface backed by Python, SQLi
 - Clips with GPS have a map link to the camera position. The film room shows a likely football field when the coordinates match a single entry in the library’s local field directory. You can ask the app to search OpenStreetMap for an unknown field.
 - Choose your home field in **Games & players**. Filter the library by player, the camera’s recording day, field, and home or away. Clips without a GPS pin show an unknown game site.
 - Open a clip in review to place an arrow on a player at a chosen moment. A playlist highlight holds that frame for two seconds while music and coaching narration continue.
+- Link the arrow to a roster player to see who you marked on the clip card. Filter the playlist by player, position or marking status to pick up where you left off. The roster profile holds the player's jersey, position and coach-entered stats.
 - Save a title, game, manually selected players, phase, review state, tags, favorites, and an archive state.
 - Review the source, loop a chosen interval, and save non-destructive in/out points.
 - Add source-timed coaching notes, inspect metadata history, and restore an earlier revision.
