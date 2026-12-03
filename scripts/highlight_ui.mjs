@@ -163,7 +163,17 @@ async function qualifyPlayerArrow(page, workspace, run, title) {
   await checkPreview(false);
   await video.evaluate(v => { v.style.width = ""; });
   await page.locator("#review-close").click();
+  await page.locator(".clip-arrow-state.unassigned").filter({ hasText: "Arrow needs a name" }).waitFor();
   await open();
+  const target = page.locator("#marker-player");
+  assert.equal(await target.inputValue(), "", "An existing anonymous arrow stays unnamed on reopen");
+  const player = await target.locator("option").filter({ hasText: "Test receiver" }).getAttribute("value");
+  await target.selectOption(player);
+  assert.equal(await page.locator("#marker-player-stats").innerText(), "2025: 24 catches");
+  const linked = await save();
+  assert.equal(linked.arrow_status, "identified");
+  assert.deepEqual(linked.highlight_marker, { ...marker, player_id: player });
+  assert.ok(linked.player_ids.includes(player));
   await page.locator("#show-marker").click();
   await layer.waitFor();
   assert.ok(Math.abs(await video.evaluate(v => v.currentTime) - 1) < 0.003, "Preview must seek to the exported 30 fps frame");
@@ -176,7 +186,7 @@ async function qualifyPlayerArrow(page, workspace, run, title) {
   assert.ok(await page.locator("#save-clip").isDisabled());
   await direction.selectOption("up");
   await checkPreview(true);
-  assert.deepEqual((await save()).highlight_marker, { ...marker, direction: "up" });
+  assert.deepEqual((await save()).highlight_marker, { ...linked.highlight_marker, direction: "up" });
   await page.locator("#review-close").click();
   await open();
   assert.equal(await direction.inputValue(), "up");
@@ -189,8 +199,15 @@ async function qualifyPlayerArrow(page, workspace, run, title) {
   assert.match(await page.locator("#marker-status").textContent(), /outside this trim/i);
   await page.locator("#review-close").click();
   await page.getByRole("button", { name: "Discard draft" }).click();
+  await page.locator("#filter-marked-player").selectOption(player);
+  await page.locator("#filter-marked-position").selectOption("wr");
+  await page.locator(".clip-arrow-state.identified").filter({ hasText: /Test receiver · WR · #18/ }).waitFor();
+  await page.locator("#playlist-arrow-summary").filter({ hasText: "Showing 1" }).waitFor();
+  assert.equal(await page.locator(".clip-card").count(), 1);
+  assert.match(await page.locator("#playlist-arrow-summary").textContent(), /1 of 2 plays identified/);
   await page.getByRole("button", { name: "Export playlist", exact: true }).click();
   const rows = page.locator("#highlight-clips li");
+  assert.equal(await rows.count(), 2, "Export always includes the complete playlist while filtered");
   assert.match(await rows.first().textContent(), /Player arrow 00:01\.000 – 00:03\.000/);
   assert.match(await rows.nth(1).textContent(), /Highlight 00:06\.000 – 00:08\.000/);
   const output = path.join(workspace, "player-arrow-highlight.mp4");
@@ -209,6 +226,25 @@ async function qualifyPlayerArrow(page, workspace, run, title) {
   checkMix(output, 0.5, [550], []);
   checkMix(output, 1.5, [], [550]);
   checkMix(output, 3.5, [550], []);
+  await page.locator('[data-view="library"]').click();
+  const filterResult = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/clips" && url.searchParams.get("marked_player_id") === player
+      && url.searchParams.get("arrow_status") === "identified" && url.searchParams.get("marked_position") === "wr";
+  });
+  await page.locator("#filter-arrow-status").selectOption("identified");
+  await page.locator("#filter-marked-player").selectOption(player);
+  await page.locator("#filter-marked-position").selectOption("wr");
+  assert.equal((await (await filterResult).json()).total, 1);
+  await page.locator(".clip-arrow-state.identified").waitFor();
+  await page.locator("#filter-arrow-status").selectOption("");
+  await page.locator("#filter-marked-position").selectOption("");
+  await page.locator("#filter-marked-player").selectOption("");
+  await page.locator("#playlist-nav").getByRole("button", { name: "Release session" }).click();
+  await page.locator("#filter-arrow-status").selectOption("needs_arrow");
+  await page.locator(".playlist-card-controls").getByText("PLAY 02").waitFor();
+  assert.equal(await page.locator(".clip-card").count(), 1);
+  await page.locator("#filter-arrow-status").selectOption("");
   await open();
   await page.locator("#remove-marker").click();
   assert.equal((await save()).highlight_marker, null);

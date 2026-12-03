@@ -2489,6 +2489,44 @@
         "url": "https://github.com/mfreeze77/exais-football-ai/issues/61"
       },
       "body_path": "docs/tickets/EFA-055.md"
+    },
+    {
+      "id": "EFA-056",
+      "title": "Link player arrows to roster profiles and show marking progress",
+      "milestone": "M2",
+      "priority": "P1",
+      "status": "in_progress",
+      "area": "catalog",
+      "outcome": "Recognize which athlete is marked in a cut and find the next play that needs coaching review.",
+      "scope": [
+        "Link a manually placed arrow to a local roster profile with a jersey, position and coach-entered stats.",
+        "Show marking progress directly in the library and in ordered playlists, with player, position and status filters."
+      ],
+      "non_goals": [
+        "Automatic player recognition and inference of game statistics are outside this workflow."
+      ],
+      "acceptance_checks": [
+        "A coach can link or change the roster identity of an arrow while retaining its position, direction and source time.",
+        "Both library and playlist cards distinguish a missing arrow, an unnamed arrow, an identified player and an arrow excluded by the trim.",
+        "A coach can filter by marked player, roster position or arrow status while preserving playlist order and full-playlist export behavior.",
+        "A coach can edit the roster profile, inspect its film counts and enter their own football stats. Existing named players retain their IDs after migration.",
+        "A queued highlight preserves the identified player's roster details at export time. Legacy arrows and queued exports remain readable."
+      ],
+      "dependencies": [
+        "EFA-004",
+        "EFA-054",
+        "EFA-055"
+      ],
+      "risks": [
+        "Roster labels come from the coach. A saved legacy arrow alone does not identify the athlete."
+      ],
+      "source_refs": [],
+      "evidence": [],
+      "body_path": "docs/tickets/EFA-056.md",
+      "github_issue": {
+        "url": "https://github.com/mfreeze77/exais-football-ai/issues/65",
+        "number": 65
+      }
     }
   ]
 }

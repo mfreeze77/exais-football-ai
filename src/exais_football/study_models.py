@@ -16,6 +16,8 @@ Time = Annotated[float, Field(ge=0)]
 RecordingDay = date | Literal["unknown"]
 FieldFilter = UUID | Literal["unknown"]
 GameSite = Literal["home", "away", "unknown"]
+ArrowStatus = Literal["needs_arrow", "unassigned", "identified", "outside_trim"]
+MarkedPosition = Annotated[str, Field(min_length=1, max_length=64)]
 
 
 class SelectedClip(Contract):
@@ -80,6 +82,9 @@ class ViewCreate(Contract):
 
 
 class ClipFilters(Contract):
+    marked_player_id: UUID | None = None
+    marked_position: MarkedPosition | None = None
+    arrow_status: ArrowStatus | None = None
     recording_day: RecordingDay | None = None
     field_id: FieldFilter | None = None
     game_site: GameSite | None = None

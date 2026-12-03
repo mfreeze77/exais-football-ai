@@ -120,3 +120,31 @@ Each clip exposes `recording_day` (ISO calendar date or null) and `game_site` (`
 Review and new playlist exports default older saved markers to down. Each new export snapshots the direction. Previously queued exports retain the orientation used when they were queued, including on retry.
 
 Each queued playlist highlight snapshots the marker with its clip revision and source hash. A marker within the saved in/out interval inserts 60 frames at 30 fps with the arrow on the held picture. Markers outside the cut are inactive. Game audio pauses for those two seconds and resumes with the picture. Music and narration use the extended highlight timeline. Each segment’s manifest records its source range, output interval and optional `arrow_freeze` with the effective sample time and hold interval. Ordinary study playback and individual trim exports use the saved source interval.
+
+## Roster-linked arrows and marking progress (EFA-056)
+
+A marker accepts an optional roster `player_id` UUID. Set it to null to detach
+the name while preserving the point. Linking an arrow adds the player to the
+clip's roster assignments. Removing that player from the clip roster also
+detaches their arrow identity. Old saved arrows retain their geometry and can
+be named later by a human.
+
+Clip reads expose `arrow_status`. A missing marker yields `needs_arrow`. A marker
+outside the half-open trim interval yields `outside_trim`. An in-range marker
+yields `identified` when linked, or `unassigned` when anonymous. List and
+saved-search filters accept `arrow_status`, `marked_player_id` and
+`marked_position`. Position comparisons ignore case. The player and position
+filters include linked markers outside the trim unless narrowed by status.
+
+`GET /api/players` returns `stat_line`, profile `version`, `assigned_clip_count`
+and `marked_clip_count` alongside name, jersey and position. Counts include
+active clips. The latter counts named arrows, including those outside a trim.
+`PATCH /api/players/{id}` accepts the current version and one or more profile
+fields. A stale version returns HTTP 409. The coach can supply up to 2,000
+characters of statistics in `stat_line`. Schema 7 adds the profile version
+and stat line to existing roster entries.
+
+New playlist jobs include `marked_player` on each segment. A linked arrow
+freezes the roster ID, name, jersey, position and stat line with the clip
+revision. Anonymous segments have a null profile. The presentation in the
+video remains the two-second arrow hold. The manifest carries the roster data.

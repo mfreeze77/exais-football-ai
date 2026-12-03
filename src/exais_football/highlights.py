@@ -94,7 +94,16 @@ def _queue(catalog, jobs, playlist_id, expected, uploads, mix):
                         409,
                     )
                 total_frames = 0
+                marked_players = {}
                 for segment in segments:
+                    player_id = (segment["highlight_marker"] or {}).get("player_id")
+                    if player_id and player_id not in marked_players:
+                        player = catalog._require(db, "players", player_id)
+                        marked_players[player_id] = {
+                            key: player[key]
+                            for key in ("id", "name", "jersey", "position", "stat_line")
+                        }
+                    segment["marked_player"] = marked_players.get(player_id)
                     frames = cut_frame_count(segment["start_seconds"], segment["end_seconds"])
                     if highlight_hold_frame(segment, frames) is not None:
                         frames += HOLD_FRAMES
@@ -131,7 +140,7 @@ def _queue(catalog, jobs, playlist_id, expected, uploads, mix):
                     )
                     tracks[role] = {**meta, "artifact_id": record["id"]}
                 return {
-                    "schema_version": 3,
+                    "schema_version": 4,
                     "playlist_id": playlist_id,
                     "playlist_title": playlist["title"],
                     "segments": segments,

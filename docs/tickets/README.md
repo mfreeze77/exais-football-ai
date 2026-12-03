@@ -1,6 +1,6 @@
 # Implementation tickets
 
-The backlog covers **55 implementation tickets and 290 acceptance checks** for a personal American-football film library. It includes camera imports, trimming, labeling, study, playlist highlights, external Kinovea review and optional football-cv analysis.
+The backlog covers **56 implementation tickets and 295 acceptance checks** for a personal American-football film library. It includes camera imports, trimming, labeling, study, playlist highlights, external Kinovea review and optional football-cv analysis.
 
 The [catalog](catalog.json) is the machine-readable status and GitHub issue mapping source. Each linked ticket is its reviewable implementation body. The [roadmap](../ROADMAP.md) explains ordering, and [IMPLEMENTATION_CONTRACT.md](../IMPLEMENTATION_CONTRACT.md) governs the first implementation. A ticket ID is stable even if the GitHub issue number differs.
 
@@ -23,7 +23,7 @@ Keep `status`, `evidence`, and `github_issue` aligned in the catalog and Markdow
 | Milestone | Tickets | Objective |
 | --- | --- | --- |
 | M1 | EFA-001–016 | Working local library, immutable originals, trim/labels/notes/search/playlists/export, integration adapters, qualification, and installable package. |
-| M2 | EFA-017–028, EFA-049–055 | Faster review, richer catalog operations, comparisons/annotations, versioned Kinovea reconciliation, playlist highlights with player arrows, camera imports, clip audio choices, GPS field lookup, and home/away categorization. |
+| M2 | EFA-017–028, EFA-049–056 | Faster review, richer catalog operations, comparisons/annotations, versioned Kinovea reconciliation, playlist highlights with player arrows, camera imports, clip audio choices, GPS field lookup, and home/away categorization. |
 | M3 | EFA-029–039 | Reproducible external CV, reviewed calibration, tracked artifacts, audio-preserving overlays, correction/identity decisions, and measured quality. |
 | M4 | EFA-040–048 | Desktop convenience, backup/restore, portable data, migration/storage hardening, scale, and release qualification. |
 
@@ -90,6 +90,7 @@ Current statuses and issue links live in each ticket body and the catalog so thi
 | [EFA-053](EFA-053.md) | Identify nearby football fields and show a map for GPS-tagged clips | M2 | P1 | EFA-014, EFA-042, EFA-051 |
 | [EFA-054](EFA-054.md) | Categorize film by player, recording day, field and home or away | M2 | P1 | EFA-004, EFA-024, EFA-051, EFA-053 |
 | [EFA-055](EFA-055.md) | Add a two-second freeze and player arrow to a playlist highlight | M2 | P1 | EFA-004, EFA-049, EFA-052 |
+| [EFA-056](EFA-056.md) | Link player arrows to roster profiles and show marking progress | M2 | P1 | EFA-004, EFA-054, EFA-055 |
 
 ## Schemas and validation
 

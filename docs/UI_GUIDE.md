@@ -85,7 +85,22 @@ and choose **Mark current**. The in mark must be before the out mark and both mu
 be within the original source duration. **Use full clip** resets the selection.
 The highlighted bar shows the range and current playback position.
 
-To point out a player, pause near the desired moment and select **Place arrow**.
+Each clip card shows its arrow status. **Needs arrow** means there is no saved
+arrow. **Arrow needs a name** means a point was marked without a roster identity.
+**Identified** names the player and shows any available position and jersey.
+**Arrow outside trim** means the point is saved but the highlight skips that hold.
+The library and playlist filters let you find unfinished clips or group marked
+plays by athlete and position. The playlist shows progress across the whole list.
+
+Open **Games & players** to edit a player's jersey and position or enter stats.
+You can label a stat line with its season or game. Assigned-clip and named-arrow
+counts come from the active library. The coach supplies the football statistics.
+
+To mark a player, choose their name under **Player arrow → Arrow points to**.
+A new placement offers the sole player already assigned to that clip as the
+starting choice. For an existing unnamed arrow, select the player and save
+to attach the identity at the same frame and point.
+For a new arrow, pause near the desired moment and select **Place arrow**.
 Click the player in the picture to set the tip of the arrow. For keyboard
 placement, use the arrow keys to move the tip, hold Shift for larger steps, and
 press Enter to place it. Escape cancels placement. Choose **Save changes** to
@@ -185,6 +200,10 @@ After changing a cut or its sound setting, export again to get an updated MP4.
 A full-cut export from a camera whose picture starts late includes its final frames.
 
 ## Export a playlist highlight
+
+The cut list includes the roster name for a linked, in-range player arrow. This
+lets you check who each hold points to before rendering. Each exported MP4 uses
+the order of the full playlist, including cuts hidden by a review filter.
 
 1. Save the in and out points on each play. Open a playlist, arrange its clips with the arrows, and select **Export playlist**.
 2. Review the cuts in order. Each entry shows its time in the highlight and its original film time. A saved player arrow adds a two-second pause to the displayed highlight timeline. If a trim excludes an arrow, the entry says so.
